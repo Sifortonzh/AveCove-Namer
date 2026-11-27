@@ -31,16 +31,18 @@ from .backends import BackendError, LitePanWebDAVBackend, OpenListBackend
 from .shelf import SeriesShelf
 from .handoff import HandoffInbox
 LITEPAN_CHANGES_FILE = Path('/opt/banwugan-litepan-bridge/namer-changes.json')
-from .detective import _find_movie_tmdb_id, _find_tv_tmdb_id, discover_movie_works, fingerprint, infer_search_terms
+from .detective import _find_movie_tmdb_id, _find_tv_tmdb_id, discover_movie_works, fingerprint, infer_search_terms, movie_title_variants, normalized_title
 from .executor import ExecutionError, execute_plan
 from .models import RenameOperation, RenamePlan
-from .naming import NamingPolicy, VIDEO_EXTENSIONS
+from .naming import NamingPolicy, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, extension_of, parse_media_name
 from .planner import _season_from_folder, make_plan, normalized_season_folder_name, read_plan, write_plan
 from .tmdb import TMDBClient, TMDBError, series_summary
 from .workflow import LitePanWorkflow
 
 
 MAX_BODY = 32 * 1024
+FLAT_MOVIE_DIRECTORY = 'collection_loose_movie_directory'
+FLAT_MOVIE_MOVE = 'collection_loose_movie_move'
 ALLOWED_ROOTS = ("/115/", "/Baidu/", "/Quark/", "/123/", "/GuangYa/")
 BROAD_NAMER_PATHS = {
     *{
@@ -1046,23 +1048,36 @@ class App:
             raise ValueError('选择的操作无效')
         backend = self.openlist()
         selected = [op for i, op in enumerate(plan.operations) if i not in excluded]
-        counts = Counter(op.target for op in selected)
+        def target_exists(op):
+            # A loose movie's destination does not exist until its own mkdir runs.
+            return op.reason != FLAT_MOVIE_MOVE and backend.exists(op.target)
+
+        counts = Counter(op.target.casefold() for op in selected)
         safe = []
         for op in selected:
-            if payload.get('skip_conflicts') and (counts[op.target] > 1 or backend.exists(op.target)):
+            if payload.get('skip_conflicts') and (counts[op.target.casefold()] > 1 or target_exists(op)):
                 plan.skipped.append({'path': op.source, 'reason': '用户选择跳过冲突，保留原文件'})
             else:
                 safe.append(op)
         for i in excluded:
             plan.skipped.append({'path': plan.operations[i].source, 'reason': '用户选择保留原名称'})
+        kept_dirs = {op.target for op in safe if op.reason == FLAT_MOVIE_DIRECTORY}
+        kept_moves = {str(PurePosixPath(op.target).parent) for op in safe if op.reason == FLAT_MOVIE_MOVE}
+        for op in safe:
+            if op.reason == FLAT_MOVIE_MOVE and str(PurePosixPath(op.target).parent) not in kept_dirs:
+                plan.skipped.append({'path': op.source, 'reason': '对应新目录被跳过，保留原文件'})
+        safe = [op for op in safe if (
+            (op.reason != FLAT_MOVIE_MOVE or str(PurePosixPath(op.target).parent) in kept_dirs)
+            and (op.reason != FLAT_MOVIE_DIRECTORY or op.target in kept_moves)
+        )]
         plan.operations = safe
         plan.conflicts = [conflict for conflict in plan.conflicts
                           if not conflict.startswith(('Duplicate target:', 'Target exists:'))]
-        counts = Counter(op.target for op in safe)
+        counts = Counter(op.target.casefold() for op in safe)
         for op in safe:
-            if counts[op.target] > 1:
+            if counts[op.target.casefold()] > 1:
                 plan.conflicts.append(f'Duplicate target: {op.target}')
-            elif backend.exists(op.target):
+            elif target_exists(op):
                 plan.conflicts.append(f'Target exists: {op.target}')
         new_id = secrets.token_hex(12)
         output = self.settings.work_root / new_id
@@ -1604,6 +1619,55 @@ class App:
             return self.source_episodes({"tmdb_id": int(exact[0]["id"])})
         return {"selection_required": True, "results": results}
 
+    @staticmethod
+    def _loose_movie_entries(path, entries):
+        return [entry for entry in entries if not entry.is_dir and entry.parent == path
+                and extension_of(entry.name) in VIDEO_EXTENSIONS]
+
+    def _has_distinct_loose_movies(self, path, entries):
+        parsed = [parse_media_name(entry.name) for entry in self._loose_movie_entries(path, entries)]
+        return len({(normalized_title(item.title), item.year) for item in parsed
+                    if item.kind == 'movie' and item.title and item.year}) > 1
+
+    def _loose_movie_identity(self, client, entry, collection_parts, match_cache):
+        parsed = parse_media_name(entry.name)
+        if parsed.kind != 'movie' or not parsed.title or not parsed.year:
+            raise ValueError('缺少明确片名或年份，保留原文件')
+        if re.search(r'(?i)(?:^|[ ._-])(?:sample|trailer|featurette|extras?)(?:[ ._-]|$)', entry.name):
+            raise ValueError('样片或花絮，保留原文件')
+        variants = [name for name in movie_title_variants(parsed.title) if len(normalized_title(name)) >= 2]
+        keys = {normalized_title(name) for name in variants}
+        if not keys:
+            raise ValueError('缺少明确片名，保留原文件')
+        cache_key = (tuple(sorted(keys)), parsed.year)
+        if cache_key in match_cache:
+            return match_cache[cache_key]
+        candidates = {}
+
+        def consider(item, year):
+            if year == parsed.year and keys.intersection(normalized_title(str(item.get(field) or '')) for field in ('original_title', 'title')):
+                movie_id = int(item.get('id') or 0)
+                if movie_id and (collection_parts is None or movie_id in collection_parts):
+                    candidates[movie_id] = item
+
+        if collection_parts is not None:
+            for item in collection_parts.values():
+                year = str(item.get('release_date') or '')[:4]
+                consider(item, int(year) if year.isdecimal() else None)
+        if not candidates:
+            for name in variants:
+                for language in ('en-US', 'zh-CN'):
+                    for item in client.search(name, 'movie', parsed.year, language):
+                        consider(item, item.get('year'))
+        if len(candidates) != 1:
+            raise ValueError('没有唯一的片名与年份匹配，保留原文件')
+        movie_id = next(iter(candidates))
+        resolved = client.resolve_title(movie_id, 'movie', 'original')
+        if int(resolved.get('year') or 0) != parsed.year or not resolved.get('original_title'):
+            raise ValueError('TMDb 原名或年份与文件不符，保留原文件')
+        match_cache[cache_key] = (movie_id, resolved)
+        return movie_id, resolved
+
     def _collection_preview(self, payload: dict[str, Any], entries=None) -> dict[str, Any]:
         path = safe_cloud_path(payload.get("path"))
         if path.rstrip("/") in BROAD_NAMER_PATHS:
@@ -1613,7 +1677,8 @@ class App:
             entries = backend.scan(path, refresh=True)
         works = discover_movie_works(str(PurePosixPath(path).parent), path, entries)
         works = [(root, rows) for root, rows in works if root != path]
-        if len(works) > 60:
+        loose = self._loose_movie_entries(path, entries)
+        if len(works) + len(loose) > 60:
             raise ValueError("合集一次最多识别 60 部影片，请分批处理")
         collection_id = int(payload.get("collection_id") or payload.get("tmdb_id") or 0)
         collection = client.collection(collection_id) if collection_id else {}
@@ -1645,6 +1710,34 @@ class App:
             except (ValueError, TMDBError) as exc:
                 plan.skipped.append({'path': root, 'reason': str(exc)})
                 members.append({'path': root, 'status': 'unresolved', 'reason': str(exc)})
+        planned_movie_dirs = {op.target.casefold() for op in plan.operations if op.kind == 'rename_directory'}
+        flat_groups, cache = {}, {}
+        parts = {int(part['id']): part for part in collection.get('parts', [])} if collection_id else None
+        subtitle_stems = [PurePosixPath(entry.name).stem.casefold() for entry in entries
+                          if entry.parent == path and extension_of(entry.name) in SUBTITLE_EXTENSIONS]
+        for entry in loose:
+            try:
+                movie_id, resolved = self._loose_movie_identity(client, entry, parts, cache)
+                title = re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', resolved['original_title']).strip(' .')
+                folder_name = recommended_folder_name({'original_title': title, 'id': movie_id,
+                    'year': resolved['year'], 'language': resolved.get('original_language')})
+                if not folder_name:
+                    raise ValueError('无法生成安全的目录名，保留原文件')
+                folder = str(PurePosixPath(path) / folder_name)
+                if folder.casefold() in planned_movie_dirs or (folder not in flat_groups and backend.exists(folder)):
+                    present.add(movie_id)
+                    raise ValueError('目标影片目录已存在，保留原文件，不自动合并')
+                present.add(movie_id)
+                stem = PurePosixPath(entry.name).stem.casefold()
+                if any(sub == stem or sub.startswith(stem + '.') for sub in subtitle_stems):
+                    # Do not separate a loose movie from its external subtitle.
+                    raise ValueError('同层有配套外挂字幕，保留原位置')
+                flat_groups.setdefault(folder, []).append(entry)
+                members.append({'path': entry.path, 'tmdb_id': movie_id, 'title': title,
+                                'year': resolved['year'], 'status': 'identified', 'loose': True})
+            except (ValueError, TMDBError) as exc:
+                plan.skipped.append({'path': entry.path, 'reason': str(exc)})
+                members.append({'path': entry.path, 'status': 'unresolved', 'reason': str(exc), 'loose': True})
         missing = []
         for part in collection.get('parts', []):
             if int(part['id']) in present:
@@ -1667,10 +1760,17 @@ class App:
         plan.conflicts = sorted(set(plan.conflicts))
         plan.operations.sort(key=lambda op: (op.kind in {'rename_directory', 'create_directory'},
             -len(PurePosixPath(op.source).parts), op.source))
+        for folder, files in sorted(flat_groups.items()):
+            plan.operations.append(RenameOperation(path, folder, 'create_directory', FLAT_MOVIE_DIRECTORY, 1.0))
+            for entry in files:
+                plan.operations.append(RenameOperation(entry.path, str(PurePosixPath(folder) / entry.name),
+                    'move_file', FLAT_MOVIE_MOVE, 1.0, entry.size, entry.modified))
+        targets = Counter(op.target.casefold() for op in plan.operations)
+        plan.conflicts = sorted(set(plan.conflicts + [f'Duplicate target: {op.target}' for op in plan.operations if targets[op.target.casefold()] > 1]))
         return {'kind': 'collection', 'path': path, 'tmdb_id': collection_id, 'collection_id': collection_id,
             'resolved': {'title': collection.get('name') or PurePosixPath(path).name},
             'members': members, 'missing': missing, 'recommended_name': PurePosixPath(path).name,
-            'reason': '保留外层合集；逐部使用源语言子目录，视频使用英文；空目录不入 Emby',
+            'reason': '保留外层合集；散放影片按作品归入子目录',
             'plan': plan}
 
     def identify_path(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1701,7 +1801,7 @@ class App:
                 entries = self.openlist().scan(path, refresh=True)
                 if kind == 'movie' and not media_tmdb_id(PurePosixPath(path).name):
                     works = discover_movie_works(str(PurePosixPath(path).parent), path, entries)
-                    if len(works) > 1 and all(root != path for root, _ in works):
+                    if self._has_distinct_loose_movies(path, entries) or (len(works) > 1 and all(root != path for root, _ in works)):
                         result = self._collection_preview({**payload, 'kind': 'collection'}, entries)
                         result.pop('plan')
                         return result
@@ -1789,7 +1889,7 @@ class App:
             raise ValueError("名称已可识别，但 LitePan 尚未同步到该目录，暂时无法执行改名。请先在 LitePan 刷新该网盘后再生成预览。") from exc
         if kind == 'movie':
             works = discover_movie_works(str(PurePosixPath(path).parent), path, entries)
-            if len(works) > 1 and all(root != path for root, _ in works):
+            if self._has_distinct_loose_movies(path, entries) or (len(works) > 1 and all(root != path for root, _ in works)):
                 raise ValueError("此目录包含多部独立电影，不能统一套用一个电影编号。请切换‘电影合集’模式，逐部识别后再生成预览。")
         plan = make_plan(
             entries,

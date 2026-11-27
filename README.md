@@ -4,7 +4,9 @@ Reviewable cloud media naming, original-language TMDb metadata, and a personal s
 
 [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 0.7.19
+## Current release: 0.7.20
+
+- Movie Collection mode previews moving loose movies into original-title/year/TMDb-ID folders. Multiple versions keep their filenames and share a movie folder. Unclear matches, existing destinations and films with matching loose external subtitles stay put.
 
 - Enter an optional end episode to read up to 12 episodes from one season and copy titles on separate lines. A range lookup never updates watch progress. Expanded Namer categories have a local folder-name filter that preserves selections.
 

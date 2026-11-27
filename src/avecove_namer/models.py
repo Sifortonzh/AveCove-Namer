@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 
 MediaKind = Literal["movie", "episode", "disc", "subtitle", "other"]
-OperationKind = Literal["rename_video", "rename_subtitle", "rename_directory", "create_directory"]
+OperationKind = Literal["rename_video", "rename_subtitle", "rename_directory", "create_directory", "move_file"]
 
 
 @dataclass(frozen=True)

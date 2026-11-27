@@ -13,7 +13,7 @@
       document.documentElement.dataset.scene = hour < 5 || hour >= 21 ? 'night' : hour < 11 ? 'morning' : hour < 17 ? 'day' : 'evening';
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=0.7.19">
+  <link rel="stylesheet" href="styles.css?v=0.7.20">
 </head>
 <body>
   <div class="shell">
@@ -94,14 +94,14 @@
             <label><span>标题方式</span><select id="namer-style"><option value="auto">自动</option><option value="original">原名</option><option value="english">英文</option><option value="chinese">中文</option><option value="bilingual">双语</option></select></label>
             <details class="advanced-id"><summary>高级</summary><label><span>TMDb ID（合集模式填合集编号）</span><input id="namer-id" inputmode="numeric" placeholder="例如合集 155421"></label></details>
             <button class="primary align-end" type="submit">自动识别</button>
-            <label class="check-field source-parent-option"><input id="namer-source-parent" type="checkbox" checked><span>父目录与子文件统一使用 TMDb 源语言名称（保留原文字形）</span></label>
-            <label class="check-field"><input id="namer-fill-missing" type="checkbox" checked><span>合集：补建缺少影片的“待入库”空目录（需要合集编号，确认后创建）</span></label>
+            <label class="check-field source-parent-option"><input id="namer-source-parent" type="checkbox" checked><span>使用 TMDb 源语言名称</span></label>
+            <label class="check-field"><input id="namer-fill-missing" type="checkbox" checked><span>合集：补建待入库目录</span></label>
           </form>
         </div>
-        <div id="namer-result" class="result-space empty-state"><span class="empty-icon">✦</span><p>输入具体作品路径，先识别再预览</p></div>
+        <div id="namer-result" class="result-space empty-state"></div>
         <details class="namer-utilities" id="namer-utilities"><summary>辅助工具</summary>
-          <div class="queue-toolbar utility-log"><div><strong>📥 收录通知 · skill / Hermes</strong><span id="handoff-status" aria-live="polite">展开后读取；通知不会自动改名</span></div><div class="section-actions"><button type="button" class="secondary" id="handoff-reload">刷新通知</button><button type="button" class="secondary" id="handoff-ack" disabled>本批已处理 / 忽略</button><button type="button" class="primary" id="handoff-add" disabled>加入批量队列</button></div></div>
-          <div class="queue-toolbar utility-log"><div><strong>LitePan · Vesta 更新日志</strong><span id="litepan-changes-status" aria-live="polite">展开后读取更新记录</span></div><div class="section-actions"><button type="button" class="secondary" id="litepan-changes-reload">刷新变化</button><button type="button" class="secondary" id="litepan-changes-ack" disabled>本批已处理 / 忽略</button><button type="button" class="secondary" id="litepan-changes-add" disabled>加入本批更新</button></div></div>
+          <div class="queue-toolbar utility-log"><div><strong>📥 收录通知</strong><span id="handoff-status" aria-live="polite"></span></div><div class="section-actions"><button type="button" class="secondary" id="handoff-reload">刷新通知</button><button type="button" class="secondary" id="handoff-ack" disabled>本批已处理 / 忽略</button><button type="button" class="primary" id="handoff-add" disabled>加入批量队列</button></div></div>
+          <div class="queue-toolbar utility-log"><div><strong>LitePan · Vesta 更新日志</strong><span id="litepan-changes-status" aria-live="polite"></span></div><div class="section-actions"><button type="button" class="secondary" id="litepan-changes-reload">刷新变化</button><button type="button" class="secondary" id="litepan-changes-ack" disabled>本批已处理 / 忽略</button><button type="button" class="secondary" id="litepan-changes-add" disabled>加入本批更新</button></div></div>
         </details>
       </section>
 
@@ -150,6 +150,6 @@
     </form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=0.7.19" defer></script>
+  <script src="app.js?v=0.7.20" defer></script>
 </body>
 </html>

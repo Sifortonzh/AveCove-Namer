@@ -1,5 +1,10 @@
 # Changelog / 更新记录
 
+## 0.7.20 — 2026-11-27
+
+- Preview loose movies in a collection as folder creation and file moves. Require an unambiguous title and year; keep version names, the collection root, and existing destinations intact.
+- Reduce persistent rename-workbench instructions while retaining conflict and execution warnings.
+
 ## 0.7.19 — 2026-11-27
 
 - Look up a same-season episode range with an optional end field, and copy successful titles one per line without changing watch progress.

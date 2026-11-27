@@ -878,7 +878,7 @@ function renderIdentification(data) {
     $('#confirm-collection').addEventListener('click', () => createNamerPlan(data.collection_id));
     const memberRows = target.querySelector('details')?.querySelectorAll('p') || [];
     data.members.forEach((item, index) => {
-      if (item.status === 'identified' || !memberRows[index]) return;
+      if (item.loose || item.status === 'identified' || !memberRows[index]) return;
       const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-button'; button.textContent = '修正这部电影';
       button.addEventListener('click', () => {
         $('#namer-path').value = item.path; $('#namer-kind').value = 'movie'; $('#namer-id').value = '';
@@ -889,9 +889,8 @@ function renderIdentification(data) {
     });
     return;
   }
-  const confidence = Math.round((data.score || 0) * 100);
   target.className = 'result-space match-card';
-  target.innerHTML = `<div class="match-mark">✓</div><div class="match-copy"><span class="eyebrow">TMDb MATCH</span><h3>${escapeHtml(data.resolved.title)}</h3><p>${data.resolved.year || '年份未知'} · TMDb ${data.tmdb_id} · 源语言 ${escapeHtml(data.resolved.original_language || '未知')}</p><div class="copy-name"><code>${escapeHtml(data.recommended_name)}</code><button class="mini-button" id="copy-match-name">复制名称</button></div>${data.warning ? `<p class="namer-warning">${escapeHtml(data.warning)}</p>` : ''}<small>${data.source_parent ? `父目录：${escapeHtml(data.parent_title)} · 子文件：${escapeHtml(data.child_title)} · ` : ''}${escapeHtml(data.reason)}${confidence ? ` · 置信度 ${confidence}%` : ''}</small></div><div class="match-actions"><button class="secondary" id="retry-identify">重新识别</button><button class="primary" id="confirm-match">信息正确，生成预览</button></div>`;
+  target.innerHTML = `<div class="match-mark">✓</div><div class="match-copy"><h3>${escapeHtml(data.resolved.title)}</h3><p>${data.resolved.year || '年份未知'} · TMDb ${data.tmdb_id} · 源语言 ${escapeHtml(data.resolved.original_language || '未知')}</p><div class="copy-name"><code>${escapeHtml(data.recommended_name)}</code><button class="mini-button" id="copy-match-name">复制名称</button></div>${data.warning ? `<p class="namer-warning">${escapeHtml(data.warning)}</p>` : ''}</div><div class="match-actions"><button class="secondary" id="retry-identify">重新识别</button><button class="primary" id="confirm-match">信息正确，生成预览</button></div>`;
   $('#copy-match-name').addEventListener('click', async () => { await navigator.clipboard.writeText(data.recommended_name); toast('规范名称已复制'); });
   $('#retry-identify').addEventListener('click', () => $('#namer-path').focus());
   $('#confirm-match').addEventListener('click', () => createNamerPlan(data.tmdb_id));
@@ -910,10 +909,12 @@ function renderPlan(plan) {
   const target = $('#namer-result');
   const blocked = plan.conflicts.length > 0;
   target.className = 'result-space result-card';
+  const operationLabels = {create_directory:'新建目录', move_file:'移入目录', rename_directory:'重命名目录', rename_video:'重命名视频', rename_subtitle:'重命名字幕'};
   target.innerHTML = `<div class="result-toolbar"><div><strong>${escapeHtml(plan.resolved.title)}</strong><div class="meta">${escapeHtml(plan.root)} · ${plan.operations.length} 项修改 · ${plan.skipped.length} 项跳过</div></div><span class="status ${blocked ? 'failed' : (plan.operations.length ? 'planned' : 'compliant')}">${blocked ? '有冲突' : (plan.operations.length ? '等待确认' : '已规范')}</span></div>
     ${blocked ? `<div class="conflict-box">${plan.conflicts.map(escapeHtml).join('<br>')}<p>不会覆盖或删除现有文件。可跳过冲突，只执行安全项。</p><button class="secondary" id="skip-plan-conflicts" type="button">跳过冲突，保留其余</button></div>` : ''}
     <div class="actions"><button class="mini-button" id="edit-plan-id" type="button">重新指定 TMDb</button><button class="mini-button" id="retain-plan-items" type="button">保留勾选项的原名称</button><button class="mini-button" id="cancel-namer-plan" type="button">暂不执行</button></div>
-    <div class="table-wrap"><table><thead><tr><th>类型</th><th>改名前 → 改名后</th></tr></thead><tbody>${plan.operations.map(op => `<tr><td>${escapeHtml(op.kind)}</td><td><div class="operation"><span class="from">${escapeHtml(op.source)}</span><span class="arrow">↓</span><span class="to">${escapeHtml(op.target)}</span></div></td></tr>`).join('') || '<tr><td colspan="2">无需修改</td></tr>'}</tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th>类型</th><th>原路径 → 目标路径</th></tr></thead><tbody>${plan.operations.map(op => `<tr><td>${escapeHtml(operationLabels[op.kind] || op.kind)}</td><td><div class="operation"><span class="from">${escapeHtml(op.source)}</span><span class="arrow">↓</span><span class="to">${escapeHtml(op.target)}</span></div></td></tr>`).join('') || '<tr><td colspan="2">无可执行操作</td></tr>'}</tbody></table></div>
+    ${plan.skipped.length ? `<details><summary>查看跳过项</summary>${plan.skipped.map(item => `<p>${escapeHtml(item.path)} · ${escapeHtml(item.reason)}</p>`).join('')}</details>` : ''}
     ${!blocked && plan.operations.length ? `<div class="apply-panel"><label><span>执行确认</span><div class="confirm-row"><input id="apply-confirm" autocomplete="off" placeholder="执行 ${plan.operations.length} 项"><button class="secondary" type="button" id="fill-confirm">一键填入</button></div></label><button class="primary danger" id="apply-plan">确认执行</button></div>` : ''}`;
   const button = $('#apply-plan');
   if (button) button.addEventListener('click', () => applyPlan(plan.plan_id, plan.operations.length));
