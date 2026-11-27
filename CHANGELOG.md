@@ -1,5 +1,10 @@
 # Changelog / 更新记录
 
+## 0.7.19 — 2026-11-27
+
+- Look up a same-season episode range with an optional end field, and copy successful titles one per line without changing watch progress.
+- Filter the already loaded folder names within an expanded Namer category without contacting the drive or changing selections.
+
 ## 0.7.18 — 2026-11-21
 
 - Preserve bare DVD version labels in rename plans, using the movie folder for title and year when available.

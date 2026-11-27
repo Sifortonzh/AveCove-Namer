@@ -25,6 +25,7 @@ const element = selector => {
   return nodes.get(selector);
 };
 const calls = [];
+const clipboard = [];
 const pinStorage=new Map();
 const mobileStyles = fs.readFileSync(new URL('../src/avecove_namer/web/styles.css',import.meta.url),'utf8');
 assert.match(mobileStyles,/\.search-item,\.event-item \{ grid-template-columns:minmax\(0,1fr\)/);
@@ -37,12 +38,12 @@ const summaryData = {seasons:[{number:0,name:'特别篇',episode_count:3},{numbe
 const context = vm.createContext({
   document: {querySelector:element, querySelectorAll:() => [], createElement:()=>new Element(), documentElement:{dataset:{}}},
   location: {pathname:'/media-tools/', hash:'#emby'},
-  navigator: {clipboard:{writeText:async () => {}}},
+  navigator: {clipboard:{writeText:async text => {clipboard.push(text);}}},
   localStorage:{getItem:key=>pinStorage.get(key)??null,setItem:(key,value)=>pinStorage.set(key,value)},
   setTimeout:() => 1, clearTimeout() {}, setInterval() {}, console,
   fetch:async (url, options) => {
     calls.push({url, options});
-    const data = url.endsWith('/api/tmdb/summary') ? summaryData : url.endsWith('/api/tmdb/episode') ? await episodeResponse() : url.endsWith('/api/tmdb/artwork') ? await artworkResponse() : url.endsWith('/api/tmdb/shelf') && options?.body ? {items:[]} : {status:'ok'};
+    const data = url.endsWith('/api/tmdb/summary') ? summaryData : url.endsWith('/api/tmdb/episode') ? await episodeResponse(JSON.parse(options.body).code) : url.endsWith('/api/tmdb/artwork') ? await artworkResponse() : url.endsWith('/api/tmdb/shelf') && options?.body ? {items:[]} : {status:'ok'};
     return {ok:true, json:async () => data};
   },
 });
@@ -182,6 +183,31 @@ element('#episode-season').value = '100';
 element('#episode-number').value = '002';
 await element('#episode-form').listeners.submit({preventDefault() {}});
 assert.deepEqual(JSON.parse(calls.at(-1).options.body), {tmdb_id:'1399', code:'S100E02'});
+episodeResponse = async code => {
+  if (code === 'S01E03') throw new Error('第 3 集暂不可用');
+  return {code,name:code === 'S01E02' ? 'The Kingsroad' : 'Cripples, Bastards, and Broken Things'};
+};
+element('#episode-season').value = '1';
+element('#episode-number').value = '2';
+element('#episode-end').value = '4';
+vm.runInContext('savedSeries.set("1399",{id:"1399",season:1,episode:1})',context);
+const rangeStart = calls.length;
+await element('#episode-form').listeners.submit({preventDefault() {}});
+assert.deepEqual(calls.slice(rangeStart).map(c => JSON.parse(c.options.body).code), ['S01E02','S01E03','S01E04']);
+assert.match(element('#episode-result').innerHTML, /第 3 集暂不可用/);
+await element('#episode-copy-range').onclick();
+assert.equal(clipboard.at(-1), 'E02: The Kingsroad\nE04: Cripples, Bastards, and Broken Things');
+assert.equal(vm.runInContext('savedSeries.get("1399").episode',context),1);
+vm.runInContext('savedSeries.delete("1399")',context);
+element('#episode-end').value = '14';
+const invalidRangeStart = calls.length;
+await element('#episode-form').listeners.submit({preventDefault() {}});
+assert.equal(calls.length, invalidRangeStart);
+assert.match(element('#episode-result').innerHTML, /最多查询 12 集/);
+element('#episode-end').value = '';
+assert.equal(vm.runInContext('directoryMatches("Ｂetter Call Saul (2022)", "better 2022")',context),true);
+assert.equal(vm.runInContext('directoryMatches("Better Call Saul (2022)", "better 2020")',context),false);
+assert.equal(vm.runInContext('directoryMatches("知否放大镜", "  ")',context),true);
 episodeResponse = async () => { throw new Error('未找到该集'); };
 element('#episode-season').value = '99';
 element('#episode-number').value = '999';

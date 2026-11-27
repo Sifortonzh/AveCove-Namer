@@ -516,6 +516,7 @@ function openEpisodeDialog(id, title, season, episode) {
   const saved = savedSeries.get(String(id));
   $('#episode-season').value = season ?? saved?.season ?? '';
   $('#episode-number').value = episode ?? saved?.episode ?? '';
+  $('#episode-end').value = '';
   $('#episode-result').replaceChildren();
   $('#episode-submit').disabled = false;
   $('#episode-submit').textContent = '读取单集';
@@ -525,16 +526,48 @@ function openEpisodeDialog(id, title, season, episode) {
 }
 $('#episode-close').addEventListener('click', () => $('#episode-dialog').close());
 $('#episode-dialog').addEventListener('close', () => { episodeRequest++; });
+async function readEpisodeRange({request, target, seriesId, season, start, end}) {
+  const results = [], copyLines = [];
+  for (let episode = start; episode <= end; episode++) {
+    const number = String(episode).padStart(2, '0');
+    const code = `S${season}E${number}`;
+    let data, error;
+    try { data = await api('/api/tmdb/episode', {tmdb_id:seriesId, code}); }
+    catch (failure) { error = failure; }
+    if (request !== episodeRequest) return;
+    if (error) {
+      results.push(`<article class="episode-range-item"><h3>${code}</h3><p class="meta">${escapeHtml(error.message || '读取失败')}</p></article>`);
+      continue;
+    }
+    const title = data.name || data.translated_name;
+    if (title) copyLines.push(episodeCopyTitle(number, title));
+    const detailsUrl = `https://www.themoviedb.org/tv/${encodeURIComponent(seriesId)}/season/${Number(season)}/episode/${episode}`;
+    results.push(`<article class="episode-range-item"><h3>${code} · ${escapeHtml(title || '暂无标题')}</h3>${data.translated_name && data.translated_name !== title ? `<p class="meta">译名：${escapeHtml(data.translated_name)}</p>` : ''}<p class="meta">首播 ${escapeHtml(data.air_date || '未知')}${data.runtime ? ` · ${Number(data.runtime)} 分钟` : ''}</p><p class="episode-overview">${escapeHtml(data.overview || 'TMDb 暂无该集简介')}</p><a class="mini-button" href="${detailsUrl}" target="_blank" rel="noopener noreferrer">TMDb 单集详情 ↗</a></article>`);
+  }
+  target.className = 'episode-detail episode-range-list';
+  target.innerHTML = `${copyLines.length ? `<button class="mini-button" id="episode-copy-range" type="button">复制 ${copyLines.length} 集标题</button>` : ''}${results.join('')}`;
+  if (copyLines.length) $('#episode-copy-range').onclick = async () => {
+    try { await navigator.clipboard.writeText(copyLines.join('\n')); toast('多集标题已复制'); }
+    catch { toast('无法写入剪贴板', true); }
+  };
+}
 async function readEpisode(event) {
   event.preventDefault();
   const seasonInput = $('#episode-season');
   const episodeInput = $('#episode-number');
   const season = seasonInput.value.trim();
   const episode = episodeInput.value.trim();
+  const endInput = $('#episode-end');
+  const end = endInput.value.trim();
   const target = $('#episode-result');
   if (!/^\d{1,3}$/.test(season) || !/^\d{1,4}$/.test(episode) || Number(episode) < 1) {
     fail(target, new Error('季号和集号只填数字；集号从 1 开始，特别篇季号填 0'));
     (!/^\d{1,3}$/.test(season) ? seasonInput : episodeInput).focus();
+    return;
+  }
+  if (end && (!/^\d{1,4}$/.test(end) || Number(end) < Number(episode) || Number(end) - Number(episode) >= 12)) {
+    fail(target, new Error('结束集不能早于起始集，且一次最多查询 12 集'));
+    endInput.focus();
     return;
   }
   const seasonNumber = String(Number(season)).padStart(2, '0');
@@ -542,12 +575,16 @@ async function readEpisode(event) {
   const code = `S${seasonNumber}E${episodeNumber}`;
   seasonInput.value = seasonNumber;
   episodeInput.value = episodeNumber;
+  if (end) endInput.value = String(Number(end)).padStart(2, '0');
   const request = ++episodeRequest;
   const button = $('#episode-submit');
   button.disabled = true;
   button.textContent = '读取中…';
   loading(target, `正在读取 ${code}`);
   try {
+    if (end && Number(end) > Number(episode)) {
+      return await readEpisodeRange({request, target, seriesId:$('#episode-dialog').dataset.seriesId, season:seasonNumber, start:Number(episode), end:Number(end)});
+    }
     const data = await api('/api/tmdb/episode', {tmdb_id: $('#episode-dialog').dataset.seriesId, code});
     if (request !== episodeRequest) return;
     target.className = 'episode-detail';
@@ -727,6 +764,11 @@ const directoryNameOrder = new Intl.Collator('zh-CN', {numeric:true, sensitivity
 function sortDirectories(items) {
   return [...items].sort((a, b) => directoryNameOrder.compare(a.name || '', b.name || '') || String(a.path || '').localeCompare(String(b.path || '')));
 }
+function directoryMatches(name, keyword) {
+  const normalize = text => String(text || '').normalize('NFKC').toLocaleLowerCase();
+  const title = normalize(name);
+  return normalize(keyword).trim().split(/\s+/).every(term => title.includes(term));
+}
 let directoriesLoading = false;
 async function loadActualPresets() {
   if (directoriesLoading) return;
@@ -767,7 +809,17 @@ async function loadActualPresets() {
               const nested = await api('/api/library/directories?path=' + encodeURIComponent(item.path));
               const heading = document.createElement('small'); heading.className = 'preset-children-label'; heading.textContent = `${item.name} · ${nested.directories.length} 个子目录`; children.append(heading);
               const directoryItems = sortDirectories(nested.directories).map(child => ({...child, kind, provider:provider.root, category:item.name}));
+              const rows = [];
+              const filter = document.createElement('input'); filter.type = 'search'; filter.className = 'preset-work-filter'; filter.placeholder = '筛选此目录'; filter.setAttribute('aria-label', `筛选 ${item.name} 子目录`);
+              const matches = document.createElement('small'); matches.className = 'preset-children-label'; matches.setAttribute('role', 'status'); matches.hidden = true;
               if (directoryItems.length) {
+                children.append(filter, matches);
+                filter.addEventListener('input', () => {
+                  let visible = 0;
+                  rows.forEach(({row, name}) => { row.hidden = !directoryMatches(name, filter.value); if (!row.hidden) visible++; });
+                  matches.hidden = !filter.value.trim();
+                  matches.textContent = visible ? `${visible} / ${directoryItems.length} 个匹配` : '没有匹配的目录';
+                });
                 const all = document.createElement('button'); all.type = 'button'; all.className = 'preset-select-all'; all.textContent = '本目录全选 / 取消';
                 all.addEventListener('click', () => {
                   if (directoryItems.every(child => namerQueue.has(child.path))) {
@@ -786,6 +838,7 @@ async function loadActualPresets() {
                 const pick = document.createElement('button'); pick.type = 'button'; pick.dataset.path = child.path; pick.dataset.kind = kind; pick.textContent = child.name; pick.title = child.name;
                 row.classList.toggle('selected', check.checked); row.append(check, pick); children.append(row);
                 row.dataset.pinIdentity=child.path;
+                rows.push({row, name:child.name});
               }
               pinCards(children.querySelectorAll('.preset-work'),'namer',row=>row.dataset.pinIdentity);
               if (!nested.directories.length) heading.textContent = `${item.name} · 没有子目录`;

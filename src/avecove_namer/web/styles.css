@@ -380,6 +380,9 @@ pre { max-height: 320px; overflow: auto; padding: 14px; color: var(--code-text);
 .episode-form { display:flex; align-items:end; gap:12px; margin-top:20px; }
 .episode-number-fields { display:flex; flex:1; gap:14px; min-width:0; }
 .episode-number-fields label { flex:1; min-width:0; }
+.episode-range-item { border-top:1px solid var(--line); margin-top:12px; padding-top:10px; }
+.preset-work[hidden] { display:none; }
+.preset-work-filter { grid-column:1 / -1; width:100%; min-width:0; }
 .episode-form label span { display:block; margin-bottom:8px; color:var(--muted); }
 .episode-number-input { display:flex; align-items:center; border:1px solid var(--input-line); background:var(--input-bg); border-radius:12px; overflow:hidden; }
 .episode-number-input:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent); }
