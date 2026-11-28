@@ -184,7 +184,7 @@ function renderShelf(items) {
     }
     const poster = document.createElement('button'); poster.type = 'button'; poster.className = 'shelf-poster'; poster.setAttribute('aria-label', `查询 ${name} 的单集`);
     const placeholder = document.createElement('span'); placeholder.className = 'shelf-poster-fallback'; placeholder.textContent = name.slice(0,1); poster.append(placeholder);
-    const posterURL = imageURL(item.posterPath, 'w185');
+    const posterURL = item.artworkVersion === 4 ? imageURL(item.posterPath, 'w185') : '';
     if (posterURL) { const image = document.createElement('img'); image.src = posterURL; image.alt = `${name} 封面`; image.loading = 'lazy'; image.onerror = () => image.remove(); poster.append(image); }
     poster.onclick = () => openEpisodeDialog(item.id, name);
     const content = document.createElement('div'); content.className = 'shelf-info';
@@ -683,12 +683,15 @@ function renderSourceWorkspace(data) {
 
 function artworkGroup(data, key, title) {
   const images = data[key] || [];
+  const empty = key === 'posters'
+    ? (data.original_language ? `TMDb 暂无源语言（${escapeHtml(data.original_language)}）海报。` : 'TMDb 未标注作品源语言，暂不展示海报。')
+    : 'TMDb 暂无此类图片；不会拿其他季或全剧图片冒充。';
   const scope = data.season === null ? 'series' : `S${String(data.season).padStart(2,'0')}`;
   return `<section class="artwork-group"><h4>${title}<small>${images.length} / 最多 5 张</small></h4>${images.length ? `<div class="artwork-grid ${key === 'posters' ? 'artwork-posters' : ''}">${images.map((image, index) => {
     const filename = `tmdb-${data.tmdb_id}-${scope}-${key}-${index + 1}`;
     const download = `${basePath}/api/tmdb/image?path=${encodeURIComponent(image.file_path)}&name=${encodeURIComponent(filename)}`;
     return `<figure class="artwork-card"><a href="${escapeHtml(image.original_url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(image.preview_url)}" alt="${escapeHtml(data.original_name)} ${escapeHtml(title)} ${index + 1}" loading="lazy" referrerpolicy="no-referrer"></a><figcaption><strong>${image.vote_count ? `★ ${Number(image.vote_average).toFixed(2)}` : '暂无图片评分'}</strong><small>${image.vote_count ? `${Number(image.vote_count)} 票 · ` : ''}${Number(image.width) || '?'} × ${Number(image.height) || '?'}${image.episode ? ` · E${String(image.episode).padStart(2,'0')}` : ''}${image.iso_639_1 ? ` · ${escapeHtml(image.iso_639_1)}` : ' · 无语言'}</small><div class="actions"><a class="mini-button" href="${escapeHtml(download)}">下载原图</a><button class="mini-button artwork-copy" data-url="${escapeHtml(image.original_url)}">复制链接</button></div></figcaption></figure>`;
-  }).join('')}</div>` : '<p class="meta artwork-empty">TMDb 暂无此类图片；不会拿其他季或全剧图片冒充。</p>'}</section>`;
+  }).join('')}</div>` : `<p class="meta artwork-empty">${empty}</p>`}</section>`;
 }
 
 function renderArtwork(data) {

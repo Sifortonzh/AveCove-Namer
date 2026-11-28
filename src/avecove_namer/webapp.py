@@ -36,7 +36,7 @@ from .executor import ExecutionError, execute_plan
 from .models import RenameOperation, RenamePlan
 from .naming import NamingPolicy, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, extension_of, parse_media_name
 from .planner import _season_from_folder, make_plan, normalized_season_folder_name, read_plan, write_plan
-from .tmdb import TMDBClient, TMDBError, series_summary
+from .tmdb import TMDBClient, TMDBError, series_summary, source_language_posters
 from .workflow import LitePanWorkflow
 
 
@@ -341,9 +341,10 @@ class App:
                 if ranked:
                     return ranked[0]['file_path']
             return image_path(fallback)
+        posters = source_language_posters(images.get('posters') or [], language, limit=1)
         return {**summary, 'originalTitle': str(details.get('original_name') or ''),
                 'translatedTitle': str(details.get('name') or ''),
-                'posterPath': source_image('posters', details.get('poster_path')),
+                'posterPath': posters[0]['file_path'] if posters else '',
                 'backdropPath': source_image('backdrops', details.get('backdrop_path')),
                 'logoPath': source_image('logos', ''),
                 'artworkLanguage': language,

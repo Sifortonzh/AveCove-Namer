@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 0.7.21 — 2026-11-28
+
+- Rank only original-language posters in the series and season galleries and on Favorite cards. Unverified or unavailable posters use a placeholder; backdrops, stills and viewing data are unchanged.
+
 ## 0.7.20 — 2026-11-27
 
 - Preview loose movies in a collection as folder creation and file moves. Require an unambiguous title and year; keep version names, the collection root, and existing destinations intact.

@@ -34,6 +34,15 @@ class TMDBError(RuntimeError):
     pass
 
 
+def source_language_posters(images, original_language, limit=5):
+    """Filter before ranking; never substitute unlabelled or translated art."""
+    language = str(original_language or '').strip().lower().replace('_', '-').split('-', 1)[0]
+    if not re.fullmatch(r'[a-z]{2,3}', language) or language in {'xx', 'und', 'zxx'}:
+        return []
+    return ranked_images([image for image in images
+                          if str(image.get('iso_639_1') or '').strip().lower() == language], limit)
+
+
 def series_summary(details: dict[str, object]) -> dict[str, object]:
     """One metadata contract for query details, artwork and persistent shelves."""
     def count(value):
@@ -327,7 +336,7 @@ class TMDBClient:
         if tmdb_id < 1 or (season is not None and not 0 <= season <= 999):
             raise ValueError("剧集编号或季号无效")
         details = self.details(tmdb_id, "tv", "zh-CN")
-        language = str(details.get("original_language") or "en")
+        language = str(details.get("original_language") or "")
         summary = series_summary(details)
         seasons = summary['seasons']
         if season is not None and season not in {item["number"] for item in seasons}:
@@ -343,10 +352,10 @@ class TMDBClient:
         }
         if season is None:
             images = self._get(f"/tv/{tmdb_id}/images", {})
-            result.update(posters=ranked_images(images.get("posters") or []),
+            result.update(posters=source_language_posters(images.get("posters") or [], language),
                           backdrops=ranked_images(images.get("backdrops") or []), stills=[])
             return result
-        source = self._get(f"/tv/{tmdb_id}/season/{season}", {"language": language})
+        source = self._get(f"/tv/{tmdb_id}/season/{season}", {"language": language or "en"})
         result["season_name"] = str(source.get("name") or "")
         episodes = sorted((item for item in source.get("episodes", []) if isinstance(item, dict) and item.get("episode_number")), key=lambda item: int(item["episode_number"]))
         result["episodes"] = [{"season": season, "episode": int(item["episode_number"]),
@@ -370,7 +379,7 @@ class TMDBClient:
                     result["warnings"].append(f"E{int(item['episode_number']):02d} 剧照读取失败；本次排序仅包含成功读取的图片，可重试")
                 if on_progress:
                     on_progress(completed, len(episodes))
-        result.update(posters=ranked_images(images.get("posters") or []), backdrops=[], stills=ranked_images(stills))
+        result.update(posters=source_language_posters(images.get("posters") or [], language), backdrops=[], stills=ranked_images(stills))
         return result
 
     def original_episode_metadata(self, tmdb_id: int) -> dict[str, object]:

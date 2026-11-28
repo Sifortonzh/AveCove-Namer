@@ -29,11 +29,13 @@ class ArtworkTests(unittest.TestCase):
         def get(path, params):
             calls.append((path, params))
             if path == '/tv/42/images':
-                return {'posters':[image('series', 8, 3)], 'backdrops':[image('background', 7, 2)]}
+                return {'posters':[image('translated', 10, 100, iso_639_1='zh'), image('textless', 10, 50),
+                                   image('source2', 7, 6, iso_639_1='ko'), image('series', 8, 3, iso_639_1='ko')],
+                        'backdrops':[image('background', 7, 2)]}
             if path == '/tv/42/season/1':
                 return {'name':'시즌 1', 'episodes':[{'episode_number':1,'name':'첫째','overview':'원문'}, {'episode_number':2,'name':'둘째'}]}
             if path == '/tv/42/season/1/images':
-                return {'posters':[image('season1', 8, 3)]}
+                return {'posters':[image('season1', 8, 3, iso_639_1='ko'), image('en', 10, 30, iso_639_1='en')]}
             if '/episode/' in path:
                 episode = int(path.split('/episode/')[1].split('/')[0])
                 if episode == 2 and fail_episode:
@@ -43,12 +45,13 @@ class ArtworkTests(unittest.TestCase):
         client._get = get
         return client, calls
 
-    def test_series_images_are_multilingual_and_do_not_fetch_every_season(self):
+    def test_only_source_posters_are_ranked_without_fetching_seasons(self):
         client, calls = self.make_client()
         result = client.series_artwork(42)
         self.assertEqual(calls, [('/tv/42/images', {})])
         self.assertIsNone(result['season'])
-        self.assertEqual(result['posters'][0]['file_path'], '/series.jpg')
+        self.assertEqual([poster['file_path'] for poster in result['posters']], ['/series.jpg', '/source2.jpg'])
+        self.assertEqual(result['backdrops'][0]['file_path'], '/background.jpg')
         self.assertEqual(result['season_count'], 1)
         self.assertTrue(result['has_specials'])
         self.assertEqual(result['episode_count'], 2)
@@ -59,10 +62,17 @@ class ArtworkTests(unittest.TestCase):
         result = client.series_artwork(42, 1, lambda count, total: progress.append((count,total)))
         self.assertEqual(result['episodes'][0]['name'], '첫째')
         self.assertEqual(result['posters'][0]['file_path'], '/season1.jpg')
+        self.assertEqual(len(result['posters']), 1)
         self.assertEqual(result['stills'][0]['episode'], 2)
         self.assertIn(('/tv/42/season/1', {'language':'ko'}), calls)
         self.assertEqual(progress[-1], (2,2))
         self.assertFalse(any('/season/0' in path for path, _ in calls))
+
+    def test_no_source_match_or_unknown_original_has_no_posters(self):
+        client, _ = self.make_client()
+        for language in ('ja', '', None):
+            client.details.return_value['original_language'] = language
+            self.assertEqual(client.series_artwork(42)['posters'], [])
 
     def test_partial_episode_errors_are_not_misrepresented_as_global_top_five(self):
         client, _ = self.make_client(fail_episode=True)

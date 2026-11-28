@@ -7,7 +7,7 @@ from avecove_namer.webapp import App, Settings, media_name_matches, normalized_l
 
 
 class WebAppTests(unittest.TestCase):
-    def test_shelf_artwork_prefers_source_language_then_textless(self):
+    def test_shelf_poster_source_language_backdrop_textless(self):
         from unittest.mock import Mock
         app = App.__new__(App)
         client = Mock()
@@ -28,6 +28,19 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(row['logoPath'], '/logo.png')
         self.assertEqual(row['genres'], ['드라마'])
         client._get.assert_called_with('/tv/42', {'language':'ko'})
+
+    def test_shelf_poster_never_falls_back_to_localized_or_unlabelled(self):
+        from unittest.mock import Mock
+        app = App.__new__(App)
+        client = Mock()
+        app.tmdb = lambda: client
+        client._get.side_effect = [
+            {'original_language':'cn','poster_path':'/localized.jpg'},
+            {'posters':[{'file_path':'/translated.jpg','iso_639_1':'zh'},
+                        {'file_path':'/plain.jpg','iso_639_1':None}]},
+            {'genres':[]}
+        ]
+        self.assertEqual(app.shelf_metadata(9)['posterPath'], '')
 
     def test_single_episode_input_validation(self):
         from unittest.mock import Mock
