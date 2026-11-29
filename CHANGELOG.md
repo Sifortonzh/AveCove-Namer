@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 0.7.22 — 2026-11-29
+
+- Show variety shows in the third Namer directory column with direct title selection and filtering. Move anime below the primary grid and load it only when expanded. Block rename previews targeting the whole variety folder.
+
 ## 0.7.21 — 2026-11-28
 
 - Rank only original-language posters in the series and season galleries and on Favorite cards. Unverified or unavailable posters use a placeholder; backdrops, stills and viewing data are unchanged.

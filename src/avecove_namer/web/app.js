@@ -350,8 +350,10 @@ function presetMarkup() {
       ${tvDirectories.map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00剧/${name}/">${name}</button>`).join('')}
       <span class="preset-type">电影</span>
       ${movieDirectories.map(name => `<button type="button" data-kind="movie" data-path="/${provider.root}/00影/${name}/">${name}</button>`).join('')}
-      <span class="preset-type">动漫</span>
-      ${(animeDirectories[provider.root] || []).map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00漫/${name}/">${name}</button>`).join('')}
+      <span class="preset-type">综艺</span>
+      <details class="preset-anime"><summary>动漫</summary>
+        ${(animeDirectories[provider.root] || []).map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00漫/${name}/">${name}</button>`).join('')}
+      </details>
     </div>
   </section>`).join('');
 }
@@ -772,6 +774,123 @@ function directoryMatches(name, keyword) {
   const title = normalize(name);
   return normalize(keyword).trim().split(/\s+/).every(term => title.includes(term));
 }
+function appendPresetWorks(host, directoryItems, label) {
+  const rows = [];
+  const filter = document.createElement('input'); filter.type = 'search'; filter.className = 'preset-work-filter'; filter.placeholder = '筛选此目录'; filter.setAttribute('aria-label', `筛选 ${label} 子目录`);
+  const matches = document.createElement('small'); matches.className = 'preset-children-label'; matches.setAttribute('role', 'status'); matches.hidden = true;
+  if (directoryItems.length) {
+    host.append(filter, matches);
+    filter.addEventListener('input', () => {
+      let visible = 0;
+      rows.forEach(({row, name}) => { row.hidden = !directoryMatches(name, filter.value); if (!row.hidden) visible++; });
+      matches.hidden = !filter.value.trim();
+      matches.textContent = visible ? `${visible} / ${directoryItems.length} 个匹配` : '没有匹配的目录';
+    });
+    const all = document.createElement('button'); all.type = 'button'; all.className = 'preset-select-all'; all.textContent = '本目录全选 / 取消';
+    all.addEventListener('click', () => {
+      if (directoryItems.every(child => namerQueue.has(child.path))) {
+        directoryItems.forEach(child => namerQueue.delete(child.path)); updateNamerQueue();
+      } else addNamerItems(directoryItems);
+    });
+    host.append(all);
+  }
+  for (const child of directoryItems) {
+    const row = document.createElement('div'); row.className = 'preset-work';
+    const check = document.createElement('input'); check.type = 'checkbox'; check.className = 'preset-work-check'; check.dataset.path = child.path; check.checked = namerQueue.has(child.path); check.setAttribute('aria-label', `选择 ${child.name}`);
+    check.addEventListener('change', () => {
+      if (check.checked) addNamerItems([child]);
+      else { namerQueue.delete(child.path); updateNamerQueue(); }
+    });
+    const pick = document.createElement('button'); pick.type = 'button'; pick.dataset.path = child.path; pick.dataset.kind = child.kind; pick.textContent = child.name; pick.title = child.name;
+    row.classList.toggle('selected', check.checked); row.append(check, pick); host.append(row);
+    row.dataset.pinIdentity=child.path;
+    rows.push({row, name:child.name});
+  }
+  pinCards(host.querySelectorAll('.preset-work'),'namer',row=>row.dataset.pinIdentity);
+}
+
+function appendPresetCategories(content, directories, kind, provider) {
+  for (const item of sortDirectories(directories)) {
+    const entry = document.createElement('div'); entry.className = 'preset-directory-entry';
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'preset-directory-name'; button.dataset.path = item.path + '/'; button.dataset.kind = kind; button.textContent = item.name;
+    const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'preset-expand'; expand.textContent = '展开 ▾'; expand.setAttribute('aria-expanded', 'false'); expand.setAttribute('aria-label', `展开 ${item.name} 的子目录`);
+    entry.append(button, expand); content.append(entry);
+    const children = document.createElement('div'); children.className = 'preset-children'; children.hidden = true;
+    let loaded = false;
+    expand.addEventListener('click', async () => {
+      const opening = children.hidden;
+      content.querySelectorAll('.preset-children').forEach(node => { node.hidden = true; });
+      content.querySelectorAll('.preset-expand').forEach(node => { node.textContent = '展开 ▾'; node.setAttribute('aria-expanded','false'); });
+      if (!opening) return;
+      if (loaded) { children.hidden = false; expand.textContent = '收起 ▴'; expand.setAttribute('aria-expanded','true'); return; }
+      expand.disabled = true;
+      expand.textContent = '读取…';
+      try {
+        const nested = await api('/api/library/directories?path=' + encodeURIComponent(item.path));
+        const heading = document.createElement('small'); heading.className = 'preset-children-label'; heading.textContent = `${item.name} · ${nested.directories.length} 个子目录`; children.append(heading);
+        appendPresetWorks(children, sortDirectories(nested.directories).map(child => ({...child, kind, provider:provider.root, category:item.name})), item.name);
+        if (!nested.directories.length) heading.textContent = `${item.name} · 没有子目录`;
+        loaded = true; children.hidden = false; expand.textContent = '收起 ▴'; expand.setAttribute('aria-expanded','true');
+      } catch (error) { toast(error.message, true); expand.textContent = '重试 ▾'; }
+      expand.disabled = false;
+    });
+    content.append(children);
+  }
+}
+
+const presetCategories = [
+  {label:'剧集', roots:['00剧'], kind:'tv'},
+  {label:'电影', roots:['00影'], kind:'movie'},
+  {label:'综艺', roots:['00综艺','00综'], kind:'tv', works:true},
+  {label:'动漫', roots:['00漫'], kind:'tv', collapsed:true},
+];
+
+async function loadPresetGroup(group, provider, category) {
+  if (group.dataset.loaded === 'loading') return;
+  const [summary, content] = group.children;
+  group.dataset.loaded = 'loading';
+  content.replaceChildren();
+  summary.textContent = category.label;
+  try {
+    let directories = [], failures = 0, lastError;
+    for (const root of category.roots) {
+      try {
+        const data = await api('/api/library/directories?path=' + encodeURIComponent(`/${provider.root}/${root}`));
+        directories = data.directories;
+        if (directories.length) break;
+      } catch (error) { failures++; lastError = error; }
+    }
+    if (!directories.length && failures) throw lastError;
+    if (directories.length) {
+      summary.textContent = `${category.label} · ${directories.length}`;
+      if (category.works) {
+        appendPresetWorks(content, sortDirectories(directories).map(child => ({...child, kind:category.kind, provider:provider.root, category:category.label})), category.label);
+      } else appendPresetCategories(content, directories, category.kind, provider);
+    } else {
+      const empty = document.createElement('small'); empty.textContent = '暂无目录'; content.append(empty);
+    }
+    group.dataset.loaded = 'true';
+  } catch (error) {
+    group.dataset.loaded = '';
+    const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '重试读取';
+    retry.addEventListener('click', () => loadPresetGroup(group, provider, category));
+    content.append(retry);
+  }
+}
+
+function createPresetGroup(provider, category) {
+  const group = document.createElement('details'); group.open = !category.collapsed;
+  if (category.collapsed) group.className = 'preset-anime';
+  if (category.works) group.className = 'preset-variety';
+  const summary = document.createElement('summary'); summary.textContent = category.label;
+  const content = document.createElement('div'); content.className = category.works ? 'preset-children preset-variety-works' : 'preset-category-items';
+  group.append(summary, content);
+  if (category.collapsed) group.addEventListener('toggle', () => {
+    if (group.open && !group.dataset.loaded) return loadPresetGroup(group, provider, category);
+  });
+  return group;
+}
+
 let directoriesLoading = false;
 async function loadActualPresets() {
   if (directoriesLoading) return;
@@ -785,78 +904,10 @@ async function loadActualPresets() {
     if (!section) continue;
     const list = section.querySelector('.preset-directory-list');
     list.innerHTML = '';
-    for (const [directory, label, kind] of [['00剧','剧集','tv'],['00影','电影','movie'],['00漫','动漫','tv']]) {
-      try {
-        const data = await api('/api/library/directories?path=' + encodeURIComponent(`/${provider.root}/${directory}`));
-        if (!data.directories.length) continue;
-        const group = document.createElement('details'); group.open = true;
-        const summary = document.createElement('summary'); summary.textContent = `${label} · ${data.directories.length}`;
-        group.append(summary);
-        const content = document.createElement('div'); content.className = 'preset-category-items'; group.append(content);
-        for (const item of sortDirectories(data.directories)) {
-          const entry = document.createElement('div'); entry.className = 'preset-directory-entry';
-          const button = document.createElement('button'); button.type = 'button'; button.className = 'preset-directory-name'; button.dataset.path = item.path + '/'; button.dataset.kind = kind; button.textContent = item.name;
-          const expand = document.createElement('button'); expand.type = 'button'; expand.className = 'preset-expand'; expand.textContent = '展开 ▾'; expand.setAttribute('aria-expanded', 'false'); expand.setAttribute('aria-label', `展开 ${item.name} 的子目录`);
-          entry.append(button, expand); content.append(entry);
-          const children = document.createElement('div'); children.className = 'preset-children'; children.hidden = true;
-          let loaded = false;
-          expand.addEventListener('click', async () => {
-            const opening = children.hidden;
-            content.querySelectorAll('.preset-children').forEach(node => { node.hidden = true; });
-            content.querySelectorAll('.preset-expand').forEach(node => { node.textContent = '展开 ▾'; node.setAttribute('aria-expanded','false'); });
-            if (!opening) return;
-            if (loaded) { children.hidden = false; expand.textContent = '收起 ▴'; expand.setAttribute('aria-expanded','true'); return; }
-            expand.disabled = true;
-            expand.textContent = '读取…';
-            try {
-              const nested = await api('/api/library/directories?path=' + encodeURIComponent(item.path));
-              const heading = document.createElement('small'); heading.className = 'preset-children-label'; heading.textContent = `${item.name} · ${nested.directories.length} 个子目录`; children.append(heading);
-              const directoryItems = sortDirectories(nested.directories).map(child => ({...child, kind, provider:provider.root, category:item.name}));
-              const rows = [];
-              const filter = document.createElement('input'); filter.type = 'search'; filter.className = 'preset-work-filter'; filter.placeholder = '筛选此目录'; filter.setAttribute('aria-label', `筛选 ${item.name} 子目录`);
-              const matches = document.createElement('small'); matches.className = 'preset-children-label'; matches.setAttribute('role', 'status'); matches.hidden = true;
-              if (directoryItems.length) {
-                children.append(filter, matches);
-                filter.addEventListener('input', () => {
-                  let visible = 0;
-                  rows.forEach(({row, name}) => { row.hidden = !directoryMatches(name, filter.value); if (!row.hidden) visible++; });
-                  matches.hidden = !filter.value.trim();
-                  matches.textContent = visible ? `${visible} / ${directoryItems.length} 个匹配` : '没有匹配的目录';
-                });
-                const all = document.createElement('button'); all.type = 'button'; all.className = 'preset-select-all'; all.textContent = '本目录全选 / 取消';
-                all.addEventListener('click', () => {
-                  if (directoryItems.every(child => namerQueue.has(child.path))) {
-                    directoryItems.forEach(child => namerQueue.delete(child.path)); updateNamerQueue();
-                  } else addNamerItems(directoryItems);
-                });
-                children.append(all);
-              }
-              for (const child of directoryItems) {
-                const row = document.createElement('div'); row.className = 'preset-work';
-                const check = document.createElement('input'); check.type = 'checkbox'; check.className = 'preset-work-check'; check.dataset.path = child.path; check.checked = namerQueue.has(child.path); check.setAttribute('aria-label', `选择 ${child.name}`);
-                check.addEventListener('change', () => {
-                  if (check.checked) addNamerItems([child]);
-                  else { namerQueue.delete(child.path); updateNamerQueue(); }
-                });
-                const pick = document.createElement('button'); pick.type = 'button'; pick.dataset.path = child.path; pick.dataset.kind = kind; pick.textContent = child.name; pick.title = child.name;
-                row.classList.toggle('selected', check.checked); row.append(check, pick); children.append(row);
-                row.dataset.pinIdentity=child.path;
-                rows.push({row, name:child.name});
-              }
-              pinCards(children.querySelectorAll('.preset-work'),'namer',row=>row.dataset.pinIdentity);
-              if (!nested.directories.length) heading.textContent = `${item.name} · 没有子目录`;
-              loaded = true; children.hidden = false; expand.textContent = '收起 ▴'; expand.setAttribute('aria-expanded','true');
-            } catch (error) { toast(error.message, true); expand.textContent = '重试 ▾'; }
-            expand.disabled = false;
-          });
-          content.append(children);
-        }
-        list.append(group);
-      } catch (error) {
-        // Unavailable paths are not proof of deletion. Keep a retry control.
-        const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = `${label} · 重试读取`;
-        retry.addEventListener('click', loadActualPresets); list.append(retry);
-      }
+    for (const category of presetCategories) {
+      const group = createPresetGroup(provider, category);
+      list.append(group);
+      if (!category.collapsed) await loadPresetGroup(group, provider, category);
     }
   }
   } finally {

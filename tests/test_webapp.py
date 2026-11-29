@@ -7,6 +7,14 @@ from avecove_namer.webapp import App, Settings, media_name_matches, normalized_l
 
 
 class WebAppTests(unittest.TestCase):
+    def test_variety_roots_are_not_rename_targets(self):
+        app = App.__new__(App)
+        for path in ('/GuangYa/00综艺', '/115/00综'):
+            with self.assertRaisesRegex(ValueError, '具体作品'):
+                app.identify_path({'path':path, 'kind':'tv'})
+            with self.assertRaisesRegex(ValueError, '具体作品'):
+                app.create_plan({'path':path, 'kind':'tv'})
+
     def test_shelf_poster_source_language_backdrop_textless(self):
         from unittest.mock import Mock
         app = App.__new__(App)

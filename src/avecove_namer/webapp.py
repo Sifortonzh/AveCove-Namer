@@ -45,6 +45,8 @@ FLAT_MOVIE_DIRECTORY = 'collection_loose_movie_directory'
 FLAT_MOVIE_MOVE = 'collection_loose_movie_move'
 ALLOWED_ROOTS = ("/115/", "/Baidu/", "/Quark/", "/123/", "/GuangYa/")
 BROAD_NAMER_PATHS = {
+    *{f"/{provider}/{category}" for provider in ("115", "GuangYa", "123", "Baidu", "Quark")
+      for category in ("00综艺", "00综")},
     *{
         f"/{provider}/00剧/{category}"
         for provider in ("115", "GuangYa", "123", "Baidu")
@@ -1861,6 +1863,8 @@ class App:
 
     def create_plan(self, payload: dict[str, Any]) -> dict[str, Any]:
         path = safe_cloud_path(payload.get("path"))
+        if path in BROAD_NAMER_PATHS:
+            raise ValueError("请选择具体作品，不能预览整个分类的改名")
         if payload.get('kind') == 'collection':
             result = self._collection_preview(payload)
             plan = result.pop('plan')

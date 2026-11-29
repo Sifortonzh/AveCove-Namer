@@ -34,6 +34,7 @@ assert.match(mobileStyles,/\.search-item > \.actions > \.shelf-actions \{ grid-c
 let episodeResponse = async () => ({code:'S01E02', name:'The Kingsroad', translated_name:'国王大道', overview:'中文简介', original_language:'en', detail_url:'https://www.themoviedb.org/tv/1399/season/1/episode/2'});
 const artworkData = {tmdb_id:1399,title:'权力的游戏',original_name:'Game of Thrones',original_language:'en',year:'2011',recommended_name:'Game of Thrones (2011)',overview:'简介',season:null,seasons:[{number:1,episode_count:10}],episodes:[],warnings:[],posters:[],backdrops:[],stills:[],detail_url:'https://www.themoviedb.org/tv/1399'};
 let artworkResponse = async () => ({data:artworkData});
+let directoryResponse = () => ({directories:[]});
 const summaryData = {seasons:[{number:0,name:'特别篇',episode_count:3},{number:1,name:'第一季',episode_count:10},{number:2,name:'第二季',episode_count:8}],season_count:2,episode_count:18,has_specials:true,genres:['剧情','悬疑'],series_type:'Scripted',content_ratings:[{country:'US',rating:'TV-MA'}]};
 const context = vm.createContext({
   document: {querySelector:element, querySelectorAll:() => [], createElement:()=>new Element(), documentElement:{dataset:{}}},
@@ -43,11 +44,32 @@ const context = vm.createContext({
   setTimeout:() => 1, clearTimeout() {}, setInterval() {}, console,
   fetch:async (url, options) => {
     calls.push({url, options});
+    if (url.includes('/api/library/directories?')) return {ok:true, json:async () => directoryResponse(decodeURIComponent(url.split('path=')[1]))};
     const data = url.endsWith('/api/tmdb/summary') ? summaryData : url.endsWith('/api/tmdb/episode') ? await episodeResponse(JSON.parse(options.body).code) : url.endsWith('/api/tmdb/artwork') ? await artworkResponse() : url.endsWith('/api/tmdb/shelf') && options?.body ? {items:[]} : {status:'ok'};
     return {ok:true, json:async () => data};
   },
 });
 vm.runInContext(fs.readFileSync(new URL('../src/avecove_namer/web/app.js', import.meta.url), 'utf8'), context);
+assert.equal(vm.runInContext('presetCategories.map(category=>category.label).join(",")',context),'剧集,电影,综艺,动漫');
+const presetStart = calls.length;
+const anime = vm.runInContext('createPresetGroup(mediaPathGroups[1],presetCategories[3])',context);
+assert.equal(anime.open,false);
+await anime.listeners.toggle();
+assert.equal(calls.length,presetStart);
+anime.open = true;
+await anime.listeners.toggle();
+await anime.listeners.toggle();
+assert.deepEqual(calls.slice(presetStart).map(c => decodeURIComponent(c.url.split('path=')[1])), ['/GuangYa/00漫']);
+directoryResponse = path => ({directories:path === '/GuangYa/00综' ? [{name:'示例综艺',path:'/GuangYa/00综/示例综艺'}] : []});
+const varietyStart = calls.length;
+const variety = vm.runInContext('createPresetGroup(mediaPathGroups[1],presetCategories[2])',context);
+assert.equal(variety.open,true);
+context.varietyFixture = variety;
+await vm.runInContext('loadPresetGroup(varietyFixture,mediaPathGroups[1],presetCategories[2])',context);
+assert.deepEqual(calls.slice(varietyStart).map(c => decodeURIComponent(c.url.split('path=')[1])), ['/GuangYa/00综艺','/GuangYa/00综']);
+const varietyPick = variety.children[1].children.find(row=>row.className==='preset-work').children[1];
+assert.equal(varietyPick.dataset.path,'/GuangYa/00综/示例综艺');
+assert.equal(varietyPick.dataset.kind,'tv');
 assert.equal(vm.runInContext('personalStars(3)',context),'★★★');
 assert.equal(vm.runInContext('personalStars(null)',context),'');
 assert.equal(vm.runInContext('briefFilename({original_title:"花樣年華",title:"花样年华",year:2000})',context),'花樣年華.2000');
