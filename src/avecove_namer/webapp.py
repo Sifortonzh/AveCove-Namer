@@ -577,7 +577,7 @@ class App:
             raise ValueError("请输入要检查的资源名称")
         if kind not in CLOUD_LIBRARY_ROOTS:
             raise ValueError("媒体类型无效")
-        from .directory_index import INDEX_PATH
+        from .directory_index import INDEX_PATH, read_zh_titles
         try:
             index = json.loads(INDEX_PATH.read_text())
             if index.get('version') != 1 or not isinstance(index.get('items'), list):
@@ -585,9 +585,19 @@ class App:
         except (OSError, ValueError):
             index = None
         if index is not None and payload.get('live') is not True:
-            clean, _ = normalized_lookup_query(query)
+            clean, year = normalized_lookup_query(query)
             aliases = {normalized_media_name(query), normalized_media_name(clean)} - {''}
-            found = [row for row in index['items'] if row.get('kind') == kind and media_name_matches(row.get('name'), aliases)]
+            chinese = read_zh_titles()
+            found = []
+            for row in index['items']:
+                if row.get('kind') != kind:
+                    continue
+                cached = chinese.get(f"{kind}:{media_tmdb_id(row.get('name'))}")
+                title = str(cached.get('title') or '') if isinstance(cached, dict) else ''
+                if media_name_matches(row.get('name'), aliases) or (
+                    title and media_name_matches(title, aliases) and (not year or cached.get('year') == year)
+                ):
+                    found.append({**row, **({'chineseName': title} if title else {})})
             return {'found': bool(found), 'matches': found[:20], 'source': 'directory-index',
                     'indexedAt': index.get('generatedAt'), 'sourceUpdatedAt': index.get('sourceUpdatedAt'),
                     'message': '目录索引命中' if found else '目录索引未命中，不代表网盘未收录'}

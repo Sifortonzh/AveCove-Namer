@@ -63,9 +63,11 @@ assert.deepEqual(calls.slice(presetStart).map(c => decodeURIComponent(c.url.spli
 directoryResponse = path => ({directories:path === '/GuangYa/00综' ? [{name:'示例综艺',path:'/GuangYa/00综/示例综艺'}] : []});
 const varietyStart = calls.length;
 const variety = vm.runInContext('createPresetGroup(mediaPathGroups[1],presetCategories[2])',context);
-assert.equal(variety.open,true);
-context.varietyFixture = variety;
-await vm.runInContext('loadPresetGroup(varietyFixture,mediaPathGroups[1],presetCategories[2])',context);
+assert.equal(variety.open,false);
+await variety.listeners.toggle();
+assert.equal(calls.length,varietyStart);
+variety.open = true;
+await variety.listeners.toggle();
 assert.deepEqual(calls.slice(varietyStart).map(c => decodeURIComponent(c.url.split('path=')[1])), ['/GuangYa/00综艺','/GuangYa/00综']);
 const varietyPick = variety.children[1].children.find(row=>row.className==='preset-work').children[1];
 assert.equal(varietyPick.dataset.path,'/GuangYa/00综/示例综艺');

@@ -350,8 +350,8 @@ function presetMarkup() {
       ${tvDirectories.map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00剧/${name}/">${name}</button>`).join('')}
       <span class="preset-type">电影</span>
       ${movieDirectories.map(name => `<button type="button" data-kind="movie" data-path="/${provider.root}/00影/${name}/">${name}</button>`).join('')}
-      <span class="preset-type">综艺</span>
-      <details class="preset-anime"><summary>动漫</summary>
+      <details class="preset-collapsed"><summary>综艺</summary></details>
+      <details class="preset-collapsed"><summary>动漫</summary>
         ${(animeDirectories[provider.root] || []).map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00漫/${name}/">${name}</button>`).join('')}
       </details>
     </div>
@@ -841,7 +841,7 @@ function appendPresetCategories(content, directories, kind, provider) {
 const presetCategories = [
   {label:'剧集', roots:['00剧'], kind:'tv'},
   {label:'电影', roots:['00影'], kind:'movie'},
-  {label:'综艺', roots:['00综艺','00综'], kind:'tv', works:true},
+  {label:'综艺', roots:['00综艺','00综'], kind:'tv', works:true, collapsed:true},
   {label:'动漫', roots:['00漫'], kind:'tv', collapsed:true},
 ];
 
@@ -880,8 +880,7 @@ async function loadPresetGroup(group, provider, category) {
 
 function createPresetGroup(provider, category) {
   const group = document.createElement('details'); group.open = !category.collapsed;
-  if (category.collapsed) group.className = 'preset-anime';
-  if (category.works) group.className = 'preset-variety';
+  if (category.collapsed) group.className = 'preset-collapsed';
   const summary = document.createElement('summary'); summary.textContent = category.label;
   const content = document.createElement('div'); content.className = category.works ? 'preset-children preset-variety-works' : 'preset-category-items';
   group.append(summary, content);

@@ -4,9 +4,9 @@ Reviewable cloud media naming, original-language TMDb metadata, and a personal s
 
 [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 0.7.22
+## Current release: 0.7.23
 
-- Namer directory presets show TV, Movies and Variety. Anime is collapsed and loaded only when expanded.
+- Namer shows TV and Movies by default. Variety and Anime load on expansion. The daily directory index also caches Simplified Chinese TMDb titles for tagged folders in bounded batches; queries still use local files.
 
 - Series and season galleries rank up to five original-language posters. Favorite uses the top original-language poster; unlabelled and translated posters are not fallbacks.
 

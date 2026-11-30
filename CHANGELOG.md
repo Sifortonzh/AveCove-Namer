@@ -1,5 +1,10 @@
 # Changelog / 更新记录
 
+## 0.7.23 — 2026-11-30
+
+- Keep only TV and Movies expanded. Load Variety and Anime on demand.
+- Cache TMDb Simplified Chinese titles by media type and ID in the daily index job; directory lookup stays local and retains original names and paths.
+
 ## 0.7.22 — 2026-11-29
 
 - Show variety shows in the third Namer directory column with direct title selection and filtering. Move anime below the primary grid and load it only when expanded. Block rename previews targeting the whole variety folder.
