@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 0.7.24 — 2026-11-30
+
+- Show the affected works, actual operation counts and Beijing completion time after single and batch renames instead of the retired Emby notice.
+
 ## 0.7.23 — 2026-11-30
 
 - Keep only TV and Movies expanded. Load Variety and Anime on demand.

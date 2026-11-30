@@ -90,13 +90,29 @@ class WebAppTests(unittest.TestCase):
             app.start_refresh_queue = Mock(side_effect=AssertionError("Emby must not be contacted"))
             operation = SimpleNamespace(kind="rename_file", source="/115/old", target="/115/new")
             plan = SimpleNamespace(root="/115/00剧/01美/Test", operations=[operation], policy={})
-            with patch("avecove_namer.webapp.execute_plan", return_value=[operation]):
+            def run_mock(*args, on_progress, **kwargs):
+                on_progress(1, operation)
+                return [{'kind':'rename_file', 'source':operation.source, 'target':operation.target}]
+            with patch("avecove_namer.webapp.execute_plan", side_effect=run_mock):
                 app._run_apply("single", "plan", plan)
                 app._run_batch_apply("batch", [("plan", plan)])
             app.start_refresh_queue.assert_not_called()
             for key in ["single", "batch"]:
                 self.assertEqual(app._jobs[key]["status"], "completed")
                 self.assertIsNone(app._jobs[key]["refresh_job"])
+                self.assertIn(plan.root, app._jobs[key]["output"])
+                self.assertIn('重命名文件 1 项', app._jobs[key]["output"])
+                self.assertIn('完成时间：', app._jobs[key]["output"])
+                self.assertIn('北京时间', app._jobs[key]["output"])
+                self.assertNotIn('Emby', app._jobs[key]["output"])
+            self.assertIn('已完成 1/1 项', app._jobs["batch"]["output"])
+            app._jobs["partial"] = {"completed_operations": 0}
+            with patch("avecove_namer.webapp.execute_plan", side_effect=[
+                    [{'kind':'rename_file'}], RuntimeError('测试失败')]):
+                app._run_batch_apply("partial", [("first", plan), ("second", plan)])
+            self.assertEqual(app._jobs["partial"]["status"], "failed")
+            self.assertIn('成功 1 个，失败 1 个', app._jobs["partial"]["output"])
+            self.assertIn('测试失败', app._jobs["partial"]["output"])
 
     def test_safe_cloud_path_accepts_supported_media_roots(self):
         self.assertEqual(safe_cloud_path("115/00剧/01美/Modern Family"), "/115/00剧/01美/Modern Family")

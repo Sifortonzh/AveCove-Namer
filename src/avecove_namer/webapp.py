@@ -26,6 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 
 from .backends import BackendError, LitePanWebDAVBackend, OpenListBackend
 from .shelf import SeriesShelf
@@ -158,6 +159,23 @@ def recommended_folder_name(item: dict[str, object]) -> str:
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def namer_completion_time(value: str) -> str:
+    return datetime.fromisoformat(value).astimezone(ZoneInfo("Asia/Shanghai")).strftime('%Y-%m-%d %H:%M:%S（北京时间）')
+
+
+def namer_operation_summary(rows: list[dict[str, str]]) -> str:
+    labels = {
+        'rename_video': '重命名视频', 'rename_subtitle': '重命名字幕', 'rename_directory': '重命名目录',
+        'create_directory': '新建目录', 'move_file': '移入目录', 'rename_file': '重命名文件',
+    }
+    counts = Counter(labels.get(row.get('kind'), '其他操作') for row in rows)
+    summary = f'共 {len(rows)} 项'
+    if counts:
+        summary += '（' + '、'.join(f'{label} {count} 项' for label, count in counts.items()) + '）'
+    reconciled = sum(row.get('reconciled') == 'true' for row in rows)
+    return summary + (f'，其中 {reconciled} 项已核对为原先完成' if reconciled else '')
 
 
 def read_secret(path: Path) -> str:
@@ -2026,7 +2044,7 @@ class App:
                         "current_operation": operation.target,
                     })
             try:
-                execute_plan(
+                rows = execute_plan(
                     plan, self.openlist(),
                     str(self.settings.work_root / plan_id / "rollback.jsonl"),
                     execute=True, confirm_root=plan.root, confirm_count=len(plan.operations),
@@ -2047,19 +2065,23 @@ class App:
                     except (BackendError, OSError):
                         pass
                 completed += 1
-                summaries.append(f"[{index}/{len(plans)}] 改名完成：{final_path}")
+                summaries.append(f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}")
             except Exception as exc:
                 failed += 1
-                summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · {exc}")
+                finished_count = self._jobs[job_id]['completed_operations'] - earlier_operations
+                summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {finished_count}/{len(plan.operations)} 项 · {exc}")
             with self._jobs_lock:
                 self._jobs[job_id].update({"completed": completed, "failed": failed, "current_operation": None, "output": "\n".join(summaries[-30:])})
         refresh_job = None
-        summaries.append("改名完成；Emby 自动刷新已移除")
+        finished_at = utc_now()
         with self._jobs_lock:
+            done = self._jobs[job_id]["completed_operations"]
+            total = sum(len(plan.operations) for _, plan in plans)
+            summaries.insert(0, f"目录：成功 {completed} 个，失败 {failed} 个\n操作：已完成 {done}/{total} 项\n完成时间：{namer_completion_time(finished_at)}")
             self._jobs[job_id].update({
                 "status": "completed" if failed == 0 else "failed", "current": None,
-                "refresh_paths": refresh_paths, "finished_at": utc_now(),
-                "refresh_job": refresh_job, "output": "\n".join(summaries[-30:]),
+                "refresh_paths": refresh_paths, "finished_at": finished_at,
+                "refresh_job": refresh_job, "output": "\n".join(summaries),
             })
 
     def _run_apply(self, job_id: str, plan_id: str, plan: RenamePlan) -> None:
@@ -2088,6 +2110,7 @@ class App:
             except (BackendError, OSError):
                 pass
             refresh_job = None
+            finished_at = utc_now()
             update = {
                 "status": "completed",
                 "operations": len(completed),
@@ -2096,8 +2119,8 @@ class App:
                 "path": final_path,
                 "journal": str(journal),
                 "refresh_job": refresh_job,
-                "output": "改名完成；Emby 自动刷新已移除",
-                "finished_at": utc_now(),
+                "output": f"项目：{final_path}\n操作：{namer_operation_summary(completed)}\n完成时间：{namer_completion_time(finished_at)}",
+                "finished_at": finished_at,
             }
         except Exception as exc:
             update = {"status": "failed", "output": str(exc), "finished_at": utc_now()}

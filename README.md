@@ -4,7 +4,9 @@ Reviewable cloud media naming, original-language TMDb metadata, and a personal s
 
 [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 0.7.23
+## Current release: 0.7.24
+
+- Rename results report the affected work paths, counts by operation and completion time.
 
 - Namer shows TV and Movies by default. Variety and Anime load on expansion. The daily directory index also caches Simplified Chinese TMDb titles for tagged folders in bounded batches; queries still use local files.
 
