@@ -4,7 +4,9 @@ Reviewable cloud media naming, original-language TMDb metadata, and a personal s
 
 [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 0.7.24
+## Current release: 0.7.25
+
+- Cloud lookup can match an unambiguous TMDb result by exact ID, even before its translated title is cached. The optional Drivemby timer sends incremental refreshes for explicitly mapped drives only.
 
 - Rename results report the affected work paths, counts by operation and completion time.
 

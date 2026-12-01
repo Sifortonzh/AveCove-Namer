@@ -285,4 +285,5 @@ console.log('Series facts UI: season distribution, regional classifications, mis
 element('#tmdb-query').value='1399'; element('#tmdb-year').value='';
 const beforeIdLookup=calls.length;
 await element('#tmdb-form').listeners.submit({preventDefault(){}});
-assert.equal(calls.slice(beforeIdLookup).some(call=>call.url.endsWith('/api/library/search')),false,'TMDb ID lookup must not implicitly enumerate cloud directories');
+const lookupById = calls.slice(beforeIdLookup).find(call=>call.url.endsWith('/api/library/search'));
+assert.equal(JSON.parse(lookupById.options.body).index_only, true, 'TMDb ID lookup checks only the local cache');

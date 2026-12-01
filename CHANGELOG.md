@@ -1,5 +1,10 @@
 # Changelog / 更新记录
 
+## 0.7.25 — 2026-12-01
+
+- Resolve cloud directory cache matches by TMDb ID as well as title, including searches for translated titles not yet cached.
+- Add an optional local outbox for scoped Drivemby refreshes from successful Namer operations and LitePan bridge discoveries.
+
 ## 0.7.24 — 2026-11-30
 
 - Show the affected works, actual operation counts and Beijing completion time after single and batch renames instead of the retired Emby notice.

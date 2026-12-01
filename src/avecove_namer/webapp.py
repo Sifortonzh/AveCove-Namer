@@ -112,7 +112,7 @@ def normalized_media_name(value: object) -> str:
 
 
 def media_tmdb_id(value: object) -> str | None:
-    match = re.search(r"\{\s*tmdb\s*=\s*(\d+)\s*\}", str(value or ""), flags=re.IGNORECASE)
+    match = re.search(r"\{\s*tmdb(?:id)?\s*=\s*([0-9]{1,12})\s*\}", str(value or ""), flags=re.IGNORECASE)
     return match.group(1) if match else None
 
 
@@ -475,6 +475,17 @@ class App:
         for item in results:
             item["kind"] = resolved_kind
             item["recommended_name"] = recommended_folder_name(item)
+        from .directory_index import INDEX_PATH
+        if INDEX_PATH.is_file():
+            names = {normalized_media_name(query)}
+            exact = [item for item in results if any(
+                normalized_media_name(item.get(key)) in names for key in ("title", "original_title")
+            )]
+            if len(exact) == 1 or (not exact and len(results) == 1):
+                item = (exact or results)[0]
+                if item.get("id"):
+                    return {"results": results, "resolved_kind": resolved_kind, "library_match":
+                            self.library_search({"query": str(item["id"]), "kind": resolved_kind, "index_only": True})}
         return {"results": results, "resolved_kind": resolved_kind}
 
     def _availability_aliases(self, query: str, kind: str) -> set[str]:
@@ -602,6 +613,7 @@ class App:
                 raise ValueError('Invalid directory index')
         except (OSError, ValueError):
             index = None
+        exact_id = media_tmdb_id(query) or (str(int(query)) if re.fullmatch(r"[0-9]{1,12}", query) else None)
         if index is not None and payload.get('live') is not True:
             clean, year = normalized_lookup_query(query)
             aliases = {normalized_media_name(query), normalized_media_name(clean)} - {''}
@@ -610,15 +622,20 @@ class App:
             for row in index['items']:
                 if row.get('kind') != kind:
                     continue
-                cached = chinese.get(f"{kind}:{media_tmdb_id(row.get('name'))}")
+                row_id = media_tmdb_id(row.get('name'))
+                if row_id:
+                    row_id = str(int(row_id))
+                cached = chinese.get(f"{kind}:{row_id}")
                 title = str(cached.get('title') or '') if isinstance(cached, dict) else ''
-                if media_name_matches(row.get('name'), aliases) or (
-                    title and media_name_matches(title, aliases) and (not year or cached.get('year') == year)
-                ):
+                by_name = media_name_matches(row.get('name'), aliases) or (
+                    title and media_name_matches(title, aliases) and (not year or cached.get('year') == year))
+                if (row_id == str(int(exact_id)) if exact_id else by_name):
                     found.append({**row, **({'chineseName': title} if title else {})})
             return {'found': bool(found), 'matches': found[:20], 'source': 'directory-index',
                     'indexedAt': index.get('generatedAt'), 'sourceUpdatedAt': index.get('sourceUpdatedAt'),
                     'message': '目录索引命中' if found else '目录索引未命中，不代表网盘未收录'}
+        if payload.get('index_only') is True or exact_id:
+            return {'found': False, 'matches': [], 'source': 'directory-index', 'message': '目录索引暂不可用'}
         aliases = self._availability_aliases(query, kind)
         backend = self.openlist()
         matches: list[dict[str, str]] = []
@@ -2057,7 +2074,7 @@ class App:
                 if plan.policy.get('mode') == 'season_folders_only':
                     refresh_paths.extend(str(PurePosixPath(operation.target).parent) for operation in plan.operations)
                 else:
-                    refresh_paths.append(final_path)
+                    refresh_paths.append(str(PurePosixPath(final_path).parent) if final_path != plan.root else final_path)
                 if plan.policy.get("mode") != "season_folders_only":
                     try:
                         final_entries = self.openlist().scan(final_path, refresh=True)
@@ -2072,6 +2089,7 @@ class App:
                 summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {finished_count}/{len(plan.operations)} 项 · {exc}")
             with self._jobs_lock:
                 self._jobs[job_id].update({"completed": completed, "failed": failed, "current_operation": None, "output": "\n".join(summaries[-30:])})
+        self._notify_drivemby(refresh_paths)
         refresh_job = None
         finished_at = utc_now()
         with self._jobs_lock:
@@ -2109,6 +2127,10 @@ class App:
                 self._remember_namer_completion(final_path, fingerprint(final_entries))
             except (BackendError, OSError):
                 pass
+            if plan.policy.get('mode') == 'season_folders_only':
+                self._notify_drivemby([str(PurePosixPath(op.target).parent) for op in plan.operations])
+            elif completed:
+                self._notify_drivemby([str(PurePosixPath(final_path).parent) if final_path != plan.root else final_path])
             refresh_job = None
             finished_at = utc_now()
             update = {
@@ -2126,6 +2148,14 @@ class App:
             update = {"status": "failed", "output": str(exc), "finished_at": utc_now()}
         with self._jobs_lock:
             self._jobs[job_id].update(update)
+
+    @staticmethod
+    def _notify_drivemby(paths: list[str]) -> None:
+        from .drivemby_refresh import queue_refresh
+        try:
+            queue_refresh(paths)
+        except OSError:
+            print("Drivemby refresh outbox write failed", flush=True)
 
     def _append_manual_event(self, event: dict[str, Any]) -> None:
         self.settings.manual_history.parent.mkdir(parents=True, exist_ok=True)

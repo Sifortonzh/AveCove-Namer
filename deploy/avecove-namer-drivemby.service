@@ -1,0 +1,17 @@
+[Unit]
+Description=Send targeted Drivemby notifications from Namer and LitePan
+After=network-online.target
+ConditionPathExists=/etc/drivemby-refresh/drives.json
+ConditionPathExists=/etc/drivemby-refresh/token
+
+[Service]
+Type=oneshot
+UMask=0077
+StateDirectory=drivemby-refresh
+StateDirectoryMode=0700
+WorkingDirectory=/opt/docker/avecove-namer/current
+Environment=PYTHONPATH=/opt/docker/avecove-namer/current/src
+ExecStart=/usr/bin/python3 -m avecove_namer.drivemby_refresh
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true

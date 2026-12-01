@@ -398,19 +398,42 @@ $('#tmdb-form').addEventListener('submit', async event => {
   const year = $('#tmdb-year').value.trim();
   if (!query) return;
   hideArtwork();
-  if (mediaKind === 'tv' && /^\d+$/.test(query)) return loadSource(query);
-  checkLibrary(query);
+  const kind = mediaKind;
+  const library = checkLibrary(query, kind);
+  const libraryRequest = libraryRequestNumber;
+  if (kind === 'tv' && /^\d+$/.test(query)) return loadSource(query);
   const target = $('#tmdb-result');
   loading(target, '正在搜索 TMDb');
   try {
-    const data = await api('/api/tmdb/search', {query, year, kind: mediaKind});
+    const data = await api('/api/tmdb/search', {query, year, kind});
+    if (libraryRequest !== libraryRequestNumber || kind !== mediaKind || query !== $('#tmdb-query').value.trim()) return;
     renderSearch(data.results, data.resolved_kind || mediaKind);
+    if (data.library_match?.found && !(await library)?.found && libraryRequest === libraryRequestNumber
+        && kind === mediaKind && query === $('#tmdb-query').value.trim()) renderLibrary(data.library_match);
   } catch (error) { fail(target, error); }
 });
 
-$('#library-search-button').addEventListener('click', () => checkLibrary($('#tmdb-query').value.trim()));
+$('#library-search-button').addEventListener('click', async () => {
+  const query = $('#tmdb-query').value.trim();
+  const year = $('#tmdb-year').value.trim();
+  const kind = mediaKind;
+  const lookup = checkLibrary(query, kind);
+  const request = libraryRequestNumber;
+  const local = await lookup;
+  if (!query || local?.found || local?.source !== 'directory-index' || /^\d+$/.test(query)
+      || request !== libraryRequestNumber) return;
+  try {
+    const data = await api('/api/tmdb/search', {query, year, kind});
+    if (data.library_match?.found && request === libraryRequestNumber && kind === mediaKind
+        && query === $('#tmdb-query').value.trim()) renderLibrary(data.library_match);
+  } catch (_) {
+    // Leave the local result visible when TMDb is temporarily unavailable.
+  }
+});
 
-async function checkLibrary(query) {
+let libraryRequestNumber = 0;
+async function checkLibrary(query, kind = mediaKind) {
+  const request = ++libraryRequestNumber;
   const target = $('#library-search-result');
   if (!query) {
     target.className = 'availability-card missing';
@@ -421,7 +444,18 @@ async function checkLibrary(query) {
   target.className = 'availability-card checking';
   target.innerHTML = '<span>正在查询</span><strong>正在检索目录记录…</strong>';
   try {
-    const data = await api('/api/library/search', {query, kind: mediaKind});
+    const data = await api('/api/library/search', {query, kind, ...(/^\d+$/.test(query) ? {index_only:true} : {})});
+    if (request === libraryRequestNumber && kind === mediaKind) renderLibrary(data);
+    return data;
+  } catch (error) {
+    if (request !== libraryRequestNumber || kind !== mediaKind) return;
+    target.className = 'availability-card missing';
+    target.innerHTML = `<span>查询失败</span><strong>${escapeHtml(error.message || error)}</strong>`;
+  }
+}
+
+function renderLibrary(data) {
+    const target = $('#library-search-result');
     target.className = `availability-card ${data.found ? 'found' : 'missing'}`;
     const indexed = data.source === 'directory-index';
     const stamp = indexed && data.indexedAt ? new Date(data.indexedAt * 1000).toLocaleString() : '';
@@ -430,10 +464,6 @@ async function checkLibrary(query) {
       await navigator.clipboard.writeText(button.dataset.path);
       toast('网盘路径已复制');
     }));
-  } catch (error) {
-    target.className = 'availability-card missing';
-    target.innerHTML = `<span>查询失败</span><strong>${escapeHtml(error.message || error)}</strong>`;
-  }
 }
 
 function seriesInfoMarkup(data) {

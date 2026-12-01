@@ -65,3 +65,20 @@ class DirectoryIndexTests(unittest.TestCase):
                     self.assertEqual(found['path'],row['path'])
                     self.assertEqual(found['chineseName'],'绝命毒师')
                 self.assertFalse(app.library_search({'query':'绝命毒师（2001）'})['found'])
+
+    def test_tmdb_search_finds_translated_name_via_exact_typed_id_without_chinese_cache(self):
+        app = App.__new__(App)
+        client = Mock()
+        client.search.return_value = [{'id': 1396, 'title': '绝命毒师', 'original_title': 'Breaking Bad'}]
+        app.tmdb = Mock(return_value=client)
+        app.openlist = Mock(side_effect=AssertionError('No cloud calls'))
+        with tempfile.TemporaryDirectory() as folder:
+            index, cache = Path(folder)/'index.json', Path(folder)/'aliases.json'
+            row = {'kind':'tv', 'name':'Breaking Bad (2008) {tmdbid=1396}', 'path':'/115/example'}
+            index.write_text(json.dumps({'version':1, 'items':[row, {**row,'kind':'movie','path':'/115/other'}]}))
+            with patch('avecove_namer.directory_index.INDEX_PATH', index), patch('avecove_namer.directory_index.ZH_TITLE_PATH', cache):
+                self.assertFalse(app.library_search({'query':'绝命毒师'})['found'])
+                self.assertEqual(app.library_search({'query':'001396'})['matches'], [row])
+                self.assertEqual(app.search({'query':'绝命毒师'})['library_match']['matches'], [row])
+                self.assertFalse(app.library_search({'query':'139'})['found'])
+        app.openlist.assert_not_called()
