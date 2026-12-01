@@ -42,6 +42,11 @@ def record_renames(root, operations, mode=None, *, partial=False):
     # Avoid claiming an empty placeholder, category, or a season folder represents a separate work.
     works = {new: old for old, new in dirs.items() if index._record(new) and
              (new == dirs.get(root) or media_tmdb_id(PurePosixPath(new).name))}
+    if mode == 'season_folders_only':
+        for new in dirs.values():
+            work = str(PurePosixPath(new).parent)
+            if re.fullmatch(r'Season \d+', PurePosixPath(new).name):
+                works.setdefault(work, work)
     for kind, path in files:
         if kind == 'move_file':
             work = str(PurePosixPath(path).parent)
@@ -62,8 +67,10 @@ def record_renames(root, operations, mode=None, *, partial=False):
         publish_json(_history_path(), {'items': merged[:HISTORY_LIMIT]})
 
 
-def _clean_title(value):
-    return re.sub(r'\s*\{\s*tmdb(?:id)?\s*=\s*\d+\s*\}\s*$', '', str(value or ''), flags=re.I).strip()[:240]
+def _title_and_year(value):
+    title = re.sub(r'\s*\{\s*tmdb(?:id)?\s*=\s*\d+\s*\}\s*$', '', str(value or ''), flags=re.I).strip()
+    suffix = re.search(r'\s*[（(]((?:19|20)\d{2})[）)]$', title)
+    return (title[:suffix.start()].strip() if suffix else title)[:240], suffix[1] if suffix else ''
 
 
 def _path_art(value):
@@ -103,10 +110,13 @@ def dashboard(bridge_file, shelf_file):
         -max(row.get('renamedAt', 0), row.get('detectedAt', 0)), row['path']))
     def status(row):
         at = max(row.get('renamedAt', 0), row.get('detectedAt', 0))
-        possible = [item for path, item in receipts.items() if contains(path, row['path']) and item.get('at', 0) >= at]
+        work = PurePosixPath(row['path'])
+        possible = [item for path in (work, *work.parents)
+                    if (item := receipts.get(str(path))) and item.get('at', 0) >= at]
         latest = max(possible, key=lambda item: item['at'], default={})
+        title, year = _title_and_year(row['name'])
         return {**{key: value for key, value in row.items() if key != 'previousPath'},
-                'name': _clean_title(row['name']), 'tmdbId': media_tmdb_id(row['name']),
+                'name': title, 'year': year, 'tmdbId': media_tmdb_id(row['name']),
                 'indexed': row['path'] in paths, 'notification': latest.get('status'), 'updatedAt': at}
 
     activity = [status(row) for row in rows[:65]]
@@ -126,7 +136,7 @@ def dashboard(bridge_file, shelf_file):
         if len(featured) >= 5:
             return
         featured[key] = {'kind': kind, 'id': str(ident), 'title': name, 'reason': reason,
-                         'originalTitle': cached.get('originalTitle') or name, 'year': cached.get('year') or '',
+                         'originalTitle': cached.get('originalTitle') or name, 'year': cached.get('year') or (row or {}).get('year') or '',
                          'backdrop': _path_art(cached.get('backdropPath')), 'poster': _path_art(cached.get('posterPath')),
                          'logo': _path_art(cached.get('logoPath')), 'activity': row}
     for row in activity[:3]:

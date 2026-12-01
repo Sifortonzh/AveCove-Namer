@@ -66,7 +66,7 @@
   .cinema-art img.is-poster { height:62%; max-width:60%; inset:5% 5% auto auto; }
   .cinema-shade { background:linear-gradient(0deg,rgb(7 13 18 / .98),rgb(7 13 18 / .90) 24%,rgb(7 13 18 / .38) 58%,transparent 94%); }
   .cinema-content { max-width:100%; padding:78px 16px 16px; }
-  .cinema-hero.has-slides .cinema-content { padding-bottom:58px; }
+  .cinema-hero.has-slides .cinema-content { padding-bottom:76px; }
   .cinema-content h2 { margin-top:8px; font-size:clamp(27px, 8vw, 51px); }
   .cinema-content h2 img { max-height:92px; }
   .cinema-controls { right:auto; left:15px; bottom:10px; }

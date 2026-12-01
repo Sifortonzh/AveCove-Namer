@@ -19,7 +19,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
   const artwork = new Map();
   let data = null, slides = [], selection = 0, activeSlide = null, renderRevision = 0;
   let active = false, inView = true, paused = false, hovered = false, pendingOnly = false;
-  let request = null, timer, lastLoaded = 0;
+  let request = null, timer;
   let rowLimit = 12;
   const allowsRotation = () => !reduced?.matches && !connection?.saveData;
 
@@ -120,10 +120,11 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
     const previous = [...art.children];
     if (background) {
       art.append(background);
-      globalThis.requestAnimationFrame(() => {
-        globalThis.requestAnimationFrame(() => background.classList.add('is-visible'));
-      });
+      // Establish the zero-opacity frame before activating the decoded image.
+      void background.offsetWidth;
+      background.classList.add('is-visible');
     }
+    if (!background || background.classList.contains('is-poster')) previous.forEach(image => image.classList.remove('is-visible'));
     setTimeout(() => previous.forEach(image => image.remove()), 540);
   }
   async function select(position) {
@@ -171,7 +172,6 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
     list.setAttribute('aria-busy', 'true');
     request = api('/api/home').then(value => {
       data = value;
-      lastLoaded = Date.now();
       const selectedKey = slides[selection] ? featureKey(slides[selection]) : null;
       const oldSignature = JSON.stringify(slides);
       slides = value.featured || [];
@@ -242,8 +242,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
       if (active === on) return;
       active = on;
       if (!on) { ++renderRevision; hovered = false; }
-      else if (Date.now() - lastLoaded > 30000) reload();
-      else if (slides.length && (!activeSlide || featureKey(activeSlide) !== featureKey(slides[selection]))) select(selection);
+      else reload();
       schedule();
     },
   };
