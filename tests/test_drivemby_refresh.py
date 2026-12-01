@@ -38,6 +38,9 @@ class DrivembyRefreshTests(unittest.TestCase):
                 hook.main()
                 send.assert_called_once_with('test-only-placeholder', 'pan115', '/Media/00剧/01美')
                 self.assertEqual(list(base.glob('event-*.json')), [])
+                receipt = json.loads((base/'ledger.json').read_text())['outcomes']['/115/00剧/01美']
+                self.assertEqual(receipt['status'], 'sent')
+                self.assertNotIn('recognized', receipt)
                 send.reset_mock()
                 hook.main()
                 send.assert_not_called()

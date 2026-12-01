@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 0.8.0 — 2026-12-01
+
+- Add a cinematic home with responsive artwork, assisted navigation and a local-first intake activity feed. Record only actual Namer completions and Drivemby acknowledgements.
+
 ## 0.7.26 — 2026-12-01
 
 - Record executed Namer directory changes immediately and reconcile them against the daily LitePan index without resurrecting stale paths.

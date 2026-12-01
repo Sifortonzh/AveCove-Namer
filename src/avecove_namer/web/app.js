@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
-const titles = { tmdb: 'TMDb', namer: 'Namer', shelf: 'Favorite' };
+const titles = { home: 'AveCove Namer', tmdb: 'TMDb', namer: 'Namer', shelf: 'Favorite' };
 let mediaKind = 'tv';
 let lastSourceData = null;
 let savedSeries = new Map();
@@ -360,15 +360,23 @@ function presetMarkup() {
 
 $('#namer-presets').innerHTML = presetMarkup();
 
+let home;
 function switchView(name) {
   const history = name === 'detective';
   if (history) name = 'tmdb';
-  if (!Object.hasOwn(titles, name)) name = 'namer';
-  $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === name));
+  if (name === 'emby') name = 'namer';
+  if (!Object.hasOwn(titles, name)) name = 'home';
+  $$('.nav-item').forEach(item => {
+    const active = item.dataset.view === name;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
   $$('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`));
   $('#page-title').textContent = titles[name];
   closeMobileNav();
-  location.hash = name;
+  if (location.hash !== '#' + name) location.hash = name;
+  home?.setActive(name === 'home');
   if (history) $('#tmdb-history').open = true;
 }
 
@@ -1296,6 +1304,27 @@ $('#today').textContent = new Intl.DateTimeFormat('zh-CN', {month:'long', day:'n
 applyScene();
 setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
+home = globalThis.createNamerHome?.({
+  api,
+  label: providerLabel,
+  openWorkbench: () => { switchView('namer'); globalThis.scrollTo?.(0, 0); },
+  enqueue: item => {
+    addNamerItems([item]);
+    if (!namerQueue.has(item.path)) return;
+    switchView('namer');
+    globalThis.scrollTo?.(0, 0);
+    toast('已加入改名队列');
+  },
+  openTitle: item => {
+    switchView('tmdb');
+    globalThis.scrollTo?.(0, 0);
+    $(`.segmented [data-kind="${item.kind}"]`).click();
+    $('#tmdb-query').value = item.kind === 'tv' ? item.id : item.originalTitle || item.title;
+    $('#tmdb-year').value = item.year || '';
+    $('#tmdb-form').requestSubmit();
+  },
+});
+globalThis.addEventListener?.('hashchange', () => switchView(location.hash.slice(1)));
 $('#tmdb-history').addEventListener('toggle', () => {
   if ($('#tmdb-history').open) { loadDetective(); loadAutomationStatus(); }
 });

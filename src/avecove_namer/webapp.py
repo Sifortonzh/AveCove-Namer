@@ -376,6 +376,18 @@ class App:
     def tmdb(self) -> TMDBClient:
         return TMDBClient(read_secret(self.settings.tmdb_token_file))
 
+    def home_dashboard(self) -> dict[str, Any]:
+        from .dashboard import dashboard
+        return dashboard(LITEPAN_CHANGES_FILE, self.series_shelf.path)
+
+    def home_artwork(self, kind: str, ident: str) -> dict[str, Any]:
+        from .dashboard import artwork
+        if kind not in {'tv', 'movie'} or not re.fullmatch(r'[1-9][0-9]{0,8}', ident):
+            raise ValueError('无效的作品编号')
+        if not any(row['kind'] == kind and row['id'] == ident for row in self.home_dashboard()['featured']):
+            raise ValueError('已不在首页精选')
+        return artwork(read_secret(self.settings.tmdb_token_file), kind, ident)
+
     def openlist(self) -> OpenListBackend | LitePanWebDAVBackend:
         if self.settings.backend_name == "litepan":
             roots = json.loads(self.settings.litepan_roots_file.read_text(encoding="utf-8"))
@@ -2086,7 +2098,7 @@ class App:
                 completed += 1
                 summaries.append(f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}")
             except Exception as exc:
-                self._update_rename_index(plan, applied)
+                self._update_rename_index(plan, applied, partial=True)
                 failed += 1
                 finished_count = self._jobs[job_id]['completed_operations'] - earlier_operations
                 summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {finished_count}/{len(plan.operations)} 项 · {exc}")
@@ -2151,18 +2163,23 @@ class App:
                 "finished_at": finished_at,
             }
         except Exception as exc:
-            self._update_rename_index(plan, applied)
+            self._update_rename_index(plan, applied, partial=True)
             update = {"status": "failed", "output": str(exc), "finished_at": utc_now()}
         with self._jobs_lock:
             self._jobs[job_id].update(update)
 
     @staticmethod
-    def _update_rename_index(plan: RenamePlan, rows: list[dict[str, str]]) -> None:
+    def _update_rename_index(plan: RenamePlan, rows: list[dict[str, str]], *, partial=False) -> None:
         from .directory_index import record_namer_changes
+        from .dashboard import record_renames
         try:
             record_namer_changes(plan.root, rows, mode=plan.policy.get('mode'))
         except (OSError, ValueError, AttributeError):
             print("Namer directory index update failed; existing rename result retained", flush=True)
+        try:
+            record_renames(plan.root, rows, mode=plan.policy.get('mode'), partial=partial)
+        except (OSError, ValueError, AttributeError):
+            print("Namer intake activity write failed; existing rename result retained", flush=True)
 
     @staticmethod
     def _notify_drivemby(paths: list[str]) -> None:
@@ -2428,6 +2445,13 @@ def handler_factory(app: App):
                     return
                 if path == '/api/tmdb/shelf':
                     self.json_response(HTTPStatus.OK, app.series_shelf.request())
+                    return
+                if path == '/api/home':
+                    self.json_response(HTTPStatus.OK, app.home_dashboard())
+                    return
+                if path == '/api/home/artwork':
+                    query = parse_qs(urlparse(self.path).query)
+                    self.json_response(HTTPStatus.OK, app.home_artwork(query.get('kind', [''])[0], query.get('id', [''])[0]))
                     return
                 if path == "/api/tmdb/image":
                     query = parse_qs(urlparse(self.path).query)

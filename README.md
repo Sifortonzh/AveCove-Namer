@@ -4,7 +4,10 @@ Reviewable cloud media naming, original-language TMDb metadata, and a personal s
 
 [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 0.7.26
+## Current release: 0.8.0
+
+- The new cinema home combines recent library activity with shows you're watching. It uses TMDb imagery where available and keeps the Namer, TMDb and Favorite workflows separate from the featured cover.
+- Intake distinguishes LitePan discovery, confirmed Namer operations, exact directory-index matches and the Drivemby refresh acknowledgement. The latter does not prove that the player has identified a title. Pending works can be added to the existing rename queue without moving or renaming them.
 
 - Successful Namer changes update the local directory lookup immediately, without contacting the drives or TMDb. The daily snapshot still refreshes the existing library and does not reinstate old paths while its source catches up.
 

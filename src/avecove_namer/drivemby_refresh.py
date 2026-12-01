@@ -84,7 +84,10 @@ def main():
     now = int(time.time())
     files = sorted(STATE.glob('event-*.json'))
     candidates = {}
+    virtuals = {}
     seen = state['seen']
+    outcomes = state['outcomes'] = {p: item for p, item in state.get('outcomes', {}).items()
+                                    if now - item.get('at', 0) < 30 * 86400}
     last = state['last'] = {drive: {p: t for p, t in paths.items() if now - t < 180}
                             for drive, paths in state['last'].items()}
 
@@ -92,6 +95,7 @@ def main():
         key = target(path, drives, roots)
         if key:
             candidates.setdefault(key, []).append(source)
+            virtuals.setdefault(key, set()).add(path)
 
     if BRIDGE.is_file():
         for ident, event in json.loads(BRIDGE.read_text()).get('events', {}).items():
@@ -130,6 +134,8 @@ def main():
                 status = 'retry'
                 blocked = True
                 print('Drivemby request failed: connection or invalid reply')
+            for virtual in virtuals[drive, path]:
+                outcomes[virtual] = {'status': status, 'at': int(time.time())}
             if status == 'sent' and not bridge_only:
                 paths[path] = now
             print(f'Drivemby {drive}: {status}')
@@ -140,6 +146,7 @@ def main():
                     pending.add(ident)
             elif source == 'litepan':
                 seen[ident] = signature
+    state['outcomes'] = dict(sorted(outcomes.items(), key=lambda item: -item[1]['at'])[:240])
     publish_json(ledger, state)
     for file in files:
         if file.name not in pending:

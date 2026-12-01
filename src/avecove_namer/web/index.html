@@ -14,17 +14,19 @@
     })();
   </script>
   <link rel="stylesheet" href="styles.css?v=0.7.24">
+  <link rel="stylesheet" href="home.css?v=0.8.0">
 </head>
 <body>
   <div class="shell">
     <button class="nav-scrim" id="nav-scrim" aria-label="关闭导航" hidden></button>
     <aside class="sidebar" id="tool-sidebar">
-      <a class="brand" href="#namer" aria-label="AveCove Namer 首页">
+      <a class="brand" href="#home" aria-label="AveCove Namer 首页">
         <img class="brand-mark" src="namer-mark.svg?v=0.7.0" alt="Namer" width="38" height="38">
         <strong>AveCove Namer</strong><span class="status-dot" id="service-status" role="img" aria-label="连接中" title="连接中"></span>
       </a>
       <nav aria-label="工具导航">
-        <button class="nav-item active" data-view="namer"><span>✦</span>Namer</button>
+        <button class="nav-item active" data-view="home" aria-current="page"><span>◈</span>首页</button>
+        <button class="nav-item" data-view="namer"><span>✦</span>Namer</button>
         <button class="nav-item" data-view="tmdb"><span>⌕</span>TMDb</button>
         <button class="nav-item" data-view="shelf"><span>✿</span>Favorite</button>
       </nav>
@@ -37,6 +39,44 @@
         <a class="home-link" href="/">← 返回聚合页</a>
         <span class="date" id="today"></span>
       </header>
+
+      <section class="view active cinema-home" id="view-home" aria-label="影视工作台首页">
+        <section class="cinema-hero" id="cinema-hero" aria-label="首页精选">
+          <div class="cinema-art" id="cinema-art" aria-hidden="true"></div>
+          <div class="cinema-shade" aria-hidden="true"></div>
+          <div class="cinema-content">
+            <p class="cinema-kicker"><span aria-hidden="true"></span> <b id="cinema-reason">AVECOVE · MEDIA DESK</b></p>
+            <h2 id="cinema-title">让每一部，<br>都有自己的位置。</h2>
+            <p id="cinema-subtitle">整理、入库与追剧，从这里开始。</p>
+            <div id="cinema-stages" class="cinema-stages" hidden></div>
+            <div class="cinema-actions">
+              <button class="cinema-primary" id="cinema-workbench" type="button">打开改名工作台</button>
+              <button class="cinema-secondary" id="cinema-feature-action" type="button" hidden>查看作品</button>
+            </div>
+          </div>
+          <div class="cinema-controls" id="cinema-controls" hidden>
+            <button type="button" id="cinema-prev" aria-label="上一部">‹</button>
+            <span id="cinema-position"></span>
+            <button type="button" id="cinema-next" aria-label="下一部">›</button>
+            <button type="button" id="cinema-pause" aria-label="暂停轮播" aria-pressed="false">Ⅱ</button>
+          </div>
+        </section>
+        <section class="intake" aria-labelledby="intake-title">
+          <header class="intake-head">
+            <div><p class="cinema-section-kicker">LIBRARY ACTIVITY</p><h2 id="intake-title">入库动态</h2></div>
+            <button class="mini-button intake-refresh" type="button" id="intake-refresh" aria-label="刷新入库动态" title="刷新入库动态">↻</button>
+          </header>
+          <div class="intake-toolbar">
+            <div class="intake-filters" role="group" aria-label="筛选入库动态">
+              <button type="button" id="intake-all" aria-pressed="true">最近动态</button>
+              <button type="button" id="intake-pending" aria-pressed="false">待整理</button>
+            </div>
+            <span id="intake-source"></span>
+          </div>
+          <div class="intake-list" id="intake-list" aria-busy="true">正在读取入库记录…</div>
+          <button class="mini-button intake-more" id="intake-more" type="button" hidden>显示更多</button>
+        </section>
+      </section>
 
       <section class="view" id="view-tmdb">
         <div class="section-head">
@@ -81,7 +121,7 @@
         </section>
       </section>
 
-      <section class="view active" id="view-namer">
+      <section class="view" id="view-namer">
         <div class="section-head"><h2>改名工作台</h2><div class="section-actions"><button class="secondary" id="namer-directory-reload" type="button">↻ 重新扫描目录</button></div></div>
         <div class="queue-toolbar batch-priority" aria-label="跨盘批量改名"><div><strong>跨盘批量改名</strong><span id="namer-queue-count" aria-live="polite">尚未选择项目</span></div><div class="section-actions"><button class="secondary" id="namer-clear-queue" type="button" disabled>清空选择</button><button class="primary" id="namer-plan-queue" type="button" disabled>批量生成预览 →</button></div></div>
         <div id="namer-selected" class="namer-selected" hidden aria-label="已选择的作品"></div>
@@ -150,6 +190,7 @@
     </form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=0.7.25" defer></script>
+  <script src="home.js?v=0.8.0" defer></script>
+  <script src="app.js?v=0.8.0" defer></script>
 </body>
 </html>
