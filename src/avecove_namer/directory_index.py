@@ -1,5 +1,7 @@
 """Local directory index plus a bounded, independent TMDb Chinese-name cache."""
 import json
+from contextlib import contextmanager
+import fcntl
 from itertools import zip_longest
 import os
 from pathlib import Path, PurePosixPath
@@ -9,6 +11,123 @@ from .tmdb import TMDBClient, TMDBError
 
 INDEX_PATH = Path(os.getenv('AVECOVE_DIRECTORY_INDEX', '/opt/docker/avecove-namer/directory-index.json'))
 ZH_TITLE_PATH = Path(os.getenv('AVECOVE_TMDB_ZH_CACHE', str(INDEX_PATH.with_name('tmdb-zh-names.json'))))
+PROVIDERS = {'115', '123', 'Baidu', 'GuangYa'}
+MEDIA_FOLDERS = {'00影', '00剧', '00漫', '00综', '00综艺'}
+
+
+def _record(path):
+    if not isinstance(path, str) or not path.startswith('/') or any(
+        part in {'', '.', '..'} for part in path[1:].split('/')
+    ):
+        return None
+    parts = PurePosixPath(path).parts
+    if len(parts) < 4 or parts[1] not in PROVIDERS or parts[2] not in MEDIA_FOLDERS:
+        return None
+    if len(parts) == 4 and len(parts[-1]) <= 3 and parts[-1][:2].isdigit():
+        return None  # Category, not a work.
+    if any('待入库' in part for part in parts[3:]):
+        return None
+    return {'name': parts[-1], 'path': path, 'provider': parts[1], 'kind': 'movie' if parts[2] == '00影' else 'tv'}
+
+
+@contextmanager
+def _index_lock(shared=False):
+    lock = INDEX_PATH.with_suffix('.lock')
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, 'rb+') as stream:
+        fcntl.flock(stream, fcntl.LOCK_SH if shared else fcntl.LOCK_EX)
+        yield
+
+
+def _changes_path():
+    return INDEX_PATH.with_name(INDEX_PATH.stem + '-namer.json')
+
+
+def _read_changes():
+    try:
+        changes = json.loads(_changes_path().read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return {'batches': [], 'updatedAt': None}
+    if not isinstance(changes.get('batches'), list):
+        raise ValueError('Invalid local directory changes')
+    return changes
+
+
+def _merge(items, batches):
+    rows = {row['path']: row for row in items}
+    for batch in batches:
+        for source, target in batch['renames']:
+            for path in tuple(rows):
+                if path == source or path.startswith(source + '/'):
+                    rows.pop(path)
+                    moved = _record(target + path[len(source):])
+                    if moved:
+                        rows.setdefault(moved['path'], moved)
+            row = _record(target)
+            if row:
+                rows.setdefault(target, row)
+        for path in batch['added']:
+            row = _record(path)
+            if row:
+                rows.setdefault(path, row)
+    return sorted(rows.values(), key=lambda row: row['path'])
+
+
+def read_index():
+    if not INDEX_PATH.is_file():
+        raise FileNotFoundError(INDEX_PATH)
+    with _index_lock(shared=True):
+        index = json.loads(INDEX_PATH.read_text(encoding='utf-8'))
+        if index.get('version') != 1 or not isinstance(index.get('items'), list):
+            raise ValueError('Invalid directory index')
+        try:
+            changes = _read_changes()
+        except (OSError, ValueError, AttributeError):
+            return index  # Keep a working daily index even if local edits cannot be read.
+        if changes['batches']:
+            index['items'] = _merge(index['items'], changes['batches'])
+            index['namerUpdatedAt'] = changes.get('updatedAt')
+        return index
+
+
+def record_namer_changes(root, operations, *, mode=None):
+    """Record only completed operations, without fetching cloud or TMDb data."""
+    if not INDEX_PATH.is_file():
+        return
+    renames, added = [], set()
+    current_root = root
+    for op in operations:
+        kind, source, target = (op.get(k) for k in ('kind', 'source', 'target'))
+        if kind == 'rename_directory' and _record(source) and _record(target) and source != target:
+            renames.append([source, target])
+            added = {target + path[len(source):] if path == source or path.startswith(source + '/') else path for path in added}
+            if source == current_root or current_root.startswith(source + '/'):
+                current_root = target + current_root[len(source):]
+        elif kind == 'move_file' and isinstance(target, str):
+            added.add(str(PurePosixPath(target).parent))
+        elif kind in {'rename_video', 'rename_subtitle'} and mode != 'season_folders_only' and isinstance(target, str):
+            if target.startswith(current_root + '/'):
+                added.add(current_root)
+    batch = {'renames': renames, 'added': sorted(path for path in added if _record(path))}
+    if not any(batch.values()):
+        return
+    with _index_lock():
+        changes = _read_changes()
+        if batch not in changes['batches'][-1:]:
+            changes['batches'].append(batch)
+        changes['updatedAt'] = int(time.time())
+        write_private_json(_changes_path(), changes)
+
+
+def _publish_base(result):
+    with _index_lock():
+        changes = _read_changes()
+        merged = _merge(result['items'], changes['batches'])
+        write_private_json(INDEX_PATH, result)
+        # Drop local records only once the daily snapshot independently agrees.
+        if changes['batches'] and merged == result['items']:
+            write_private_json(_changes_path(), {'batches': [], 'updatedAt': None})
+        return merged
 
 
 def read_zh_titles():
@@ -107,13 +226,13 @@ def main():
     result = build_index(state, roots)
     if not result['items']:
         raise ValueError('Empty source; previous index retained')
-    write_private_json(INDEX_PATH, result)
+    merged = _publish_base(result)
     print('Directory index updated:', len(result['items']))
     token_path = Path(os.getenv('AVECOVE_TMDB_TOKEN_FILE', str(base / 'secrets/tmdb.token')))
     if token_path.is_file():
         token = token_path.read_text(encoding='utf-8').strip()
         if token:
-            names = refresh_zh_titles(result['items'], TMDBClient(token, timeout=8), read_zh_titles())
+            names = refresh_zh_titles(merged, TMDBClient(token, timeout=8), read_zh_titles())
             write_private_json(ZH_TITLE_PATH, {'version':1, 'titles':names})
             print('Cached Chinese titles:', sum(bool(row.get('title')) for row in names.values() if isinstance(row, dict)))
 

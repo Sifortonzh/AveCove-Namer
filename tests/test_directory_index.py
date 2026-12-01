@@ -4,11 +4,46 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from avecove_namer.directory_index import build_index, refresh_zh_titles
+from avecove_namer import directory_index
 from avecove_namer.tmdb import TMDBError
 from avecove_namer.webapp import App
 
 
 class DirectoryIndexTests(unittest.TestCase):
+    def test_recent_changes_shadow_stale_daily_paths_until_the_snapshot_catches_up(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(directory_index, 'INDEX_PATH', Path(folder)/'index.json'):
+            old = '/115/00剧/01美/Old'
+            new = '/115/00剧/01美/New (2020) {tmdb=1234}'
+            season = '/Season 01'
+            def snapshot(*paths):
+                return {'version': 1, 'generatedAt': 42, 'items': [directory_index._record(p) for p in sorted(paths)]}
+            directory_index._publish_base(snapshot(old, old + season))
+            directory_index.record_namer_changes(old, [{'kind': 'rename_directory', 'source': old, 'target': new}])
+            for now in (42, 93):
+                directory_index._publish_base({**snapshot(old, old + season), 'generatedAt': now})
+                index = directory_index.read_index()
+                self.assertEqual([r['path'] for r in index['items']], [new, new + season])
+                self.assertEqual(index['generatedAt'], now)
+                self.assertIsNotNone(index['namerUpdatedAt'])
+            directory_index._publish_base(snapshot(new, new + season))
+            self.assertNotIn('namerUpdatedAt', directory_index.read_index())
+            directory_index._publish_base(snapshot())
+            self.assertEqual(directory_index.read_index()['items'], [])
+
+    def test_completed_film_move_adds_folder_but_empty_placeholders_do_not(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(directory_index, 'INDEX_PATH', Path(folder)/'index.json'):
+            root = '/123/00影/01国/Collection'
+            work = root + '/New (2020) {tmdb=1234}'
+            placeholder = root + '/Missing (2021) - 待入库'
+            directory_index._publish_base({'version': 1, 'items': []})
+            directory_index.record_namer_changes(root, [
+                {'kind': 'create_directory', 'target': work},
+                {'kind': 'move_file', 'target': work + '/video.mkv'},
+                {'kind': 'create_directory', 'target': placeholder},
+            ])
+            rows = directory_index.read_index()['items']
+            self.assertEqual([(row['path'], row['kind']) for row in rows], [(work, 'movie')])
+
     def test_scoped_graph_ignores_files_cycles_and_outside_roots(self):
         state = {'savedAt': 42, 'directories': {
             '1:root': {'items': [{'id':'show','name':'Example (2020)','is_dir':True},

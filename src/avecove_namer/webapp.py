@@ -606,12 +606,10 @@ class App:
             raise ValueError("请输入要检查的资源名称")
         if kind not in CLOUD_LIBRARY_ROOTS:
             raise ValueError("媒体类型无效")
-        from .directory_index import INDEX_PATH, read_zh_titles
+        from .directory_index import read_index, read_zh_titles
         try:
-            index = json.loads(INDEX_PATH.read_text())
-            if index.get('version') != 1 or not isinstance(index.get('items'), list):
-                raise ValueError('Invalid directory index')
-        except (OSError, ValueError):
+            index = read_index()
+        except (OSError, ValueError, AttributeError):
             index = None
         exact_id = media_tmdb_id(query) or (str(int(query)) if re.fullmatch(r"[0-9]{1,12}", query) else None)
         if index is not None and payload.get('live') is not True:
@@ -633,6 +631,7 @@ class App:
                     found.append({**row, **({'chineseName': title} if title else {})})
             return {'found': bool(found), 'matches': found[:20], 'source': 'directory-index',
                     'indexedAt': index.get('generatedAt'), 'sourceUpdatedAt': index.get('sourceUpdatedAt'),
+                    'namerUpdatedAt': index.get('namerUpdatedAt'),
                     'message': '目录索引命中' if found else '目录索引未命中，不代表网盘未收录'}
         if payload.get('index_only') is True or exact_id:
             return {'found': False, 'matches': [], 'source': 'directory-index', 'message': '目录索引暂不可用'}
@@ -2051,10 +2050,12 @@ class App:
         summaries: list[str] = []
         refresh_paths: list[str] = []
         for index, (plan_id, plan) in enumerate(plans, 1):
+            applied = []
             with self._jobs_lock:
                 self._jobs[job_id].update({"current": plan.root, "current_index": index})
                 earlier_operations = self._jobs[job_id]["completed_operations"]
             def report_progress(count: int, operation: RenameOperation) -> None:
+                applied.append({"kind": operation.kind, "source": operation.source, "target": operation.target})
                 with self._jobs_lock:
                     self._jobs[job_id].update({
                         "completed_operations": earlier_operations + count,
@@ -2067,6 +2068,7 @@ class App:
                     execute=True, confirm_root=plan.root, confirm_count=len(plan.operations),
                     on_progress=report_progress,
                 )
+                self._update_rename_index(plan, rows)
                 final_path = next(
                     (operation.target for operation in plan.operations if operation.kind == "rename_directory" and operation.source == plan.root),
                     plan.root,
@@ -2084,6 +2086,7 @@ class App:
                 completed += 1
                 summaries.append(f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}")
             except Exception as exc:
+                self._update_rename_index(plan, applied)
                 failed += 1
                 finished_count = self._jobs[job_id]['completed_operations'] - earlier_operations
                 summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {finished_count}/{len(plan.operations)} 项 · {exc}")
@@ -2104,7 +2107,9 @@ class App:
 
     def _run_apply(self, job_id: str, plan_id: str, plan: RenamePlan) -> None:
         journal = self.settings.work_root / plan_id / "rollback.jsonl"
+        applied = []
         def report_progress(count: int, operation: RenameOperation) -> None:
+            applied.append({"kind": operation.kind, "source": operation.source, "target": operation.target})
             with self._jobs_lock:
                 self._jobs[job_id].update({"completed_operations": count, "current_operation": operation.target})
         try:
@@ -2117,6 +2122,7 @@ class App:
                 confirm_count=len(plan.operations),
                 on_progress=report_progress,
             )
+            self._update_rename_index(plan, completed)
             final_path = plan.root
             for operation in plan.operations:
                 if operation.kind == "rename_directory" and operation.source == plan.root:
@@ -2145,9 +2151,18 @@ class App:
                 "finished_at": finished_at,
             }
         except Exception as exc:
+            self._update_rename_index(plan, applied)
             update = {"status": "failed", "output": str(exc), "finished_at": utc_now()}
         with self._jobs_lock:
             self._jobs[job_id].update(update)
+
+    @staticmethod
+    def _update_rename_index(plan: RenamePlan, rows: list[dict[str, str]]) -> None:
+        from .directory_index import record_namer_changes
+        try:
+            record_namer_changes(plan.root, rows, mode=plan.policy.get('mode'))
+        except (OSError, ValueError, AttributeError):
+            print("Namer directory index update failed; existing rename result retained", flush=True)
 
     @staticmethod
     def _notify_drivemby(paths: list[str]) -> None:

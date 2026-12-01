@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 0.7.26 — 2026-12-01
+
+- Record executed Namer directory changes immediately and reconcile them against the daily LitePan index without resurrecting stale paths.
+
 ## 0.7.25 — 2026-12-01
 
 - Resolve cloud directory cache matches by TMDb ID as well as title, including searches for translated titles not yet cached.
