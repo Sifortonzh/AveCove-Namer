@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 1.0.5 — 2026-12-02
+
+- Make the series title logo plate translucent, with a reduced-transparency fallback.
+
 ## 1.0.4 — 2026-12-02
 
 - Put a search toggle beside the collection refresh control. Expand series cards into wider backdrop cards with always-visible icon actions and side/bottom progress.

@@ -6,7 +6,9 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.0.4
+## Current release: 1.0.5
+
+- Series title logos use a translucent glass plate without recoloring the artwork.
 
 - Series favorites use wider backdrop cards with visible action icons, season progress on the right and total progress at the bottom. Search is next to refresh.
 
