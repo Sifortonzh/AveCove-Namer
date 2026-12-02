@@ -326,3 +326,17 @@ logoHeading.children[1].onload();
 assert.equal(logoHeading.children[0].className,'sr-only','Loaded title logo replaces visible text, not its accessible name');
 const movieCard = vm.runInContext('editionCoverCard({id:"1",kind:"movie",title:"Film",logoPath:"/other.png"})',context);
 assert.equal(movieCard.children[0].children[1].children.length,1,'Movie cards do not adopt the series title logo');
+const storedProgressCard = vm.runInContext(`editionCoverCard({
+id:'1399',kind:'tv',title:'Series', season:2,episode:3,seasons:[{number:1,episode_count:5},{number:2,episode_count:8}],episode_count:18
+})`,context);
+assert.match(storedProgressCard.children[2].innerHTML,/progress-season[\s\S]*value="3" max="8"[\s\S]*progress-total[\s\S]*value="8" max="18"/);
+const iconActions = storedProgressCard.children[1].children.at(-1).children;
+assert.ok(iconActions.some(action=>action.getAttribute('aria-label')==='录入观看进度' && action.textContent==='✏️'));
+assert.ok(iconActions.some(action=>action.getAttribute('aria-label')==='归档' && action.textContent==='📦'));
+element('#shelf-search-field').hidden = true;
+element('#shelf-search-toggle').listeners.click();
+assert.equal(element('#shelf-search-field').hidden,false);
+assert.equal(element('#shelf-search').focused,true);
+element('#shelf-search').listeners.keydown({key:'Escape',preventDefault(){}});
+assert.equal(element('#shelf-search-field').hidden,true);
+assert.equal(element('#shelf-search-toggle').getAttribute('aria-expanded'),'false');

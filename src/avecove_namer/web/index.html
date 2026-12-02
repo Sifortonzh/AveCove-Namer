@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="styles.css?v=0.7.24">
   <link rel="stylesheet" href="home.css?v=1.0.0">
-  <link rel="stylesheet" href="edition.css?v=1.0.3">
+  <link rel="stylesheet" href="edition.css?v=1.0.4">
 </head>
 <body>
   <div class="shell">
@@ -114,7 +114,14 @@
 
       <section class="view" id="view-shelf">
         <section class="series-shelf saved-shows" aria-label="我的剧集与观看时间线">
-          <div class="result-toolbar"><h2>我的影视 <small id="shelf-count"></small></h2><button type="button" class="mini-button" id="shelf-reload" title="刷新收藏" aria-label="刷新收藏">↻</button></div>
+          <div class="result-toolbar shelf-heading">
+            <h2>我的影视 <small id="shelf-count"></small></h2>
+            <div class="shelf-heading-tools">
+              <button type="button" class="mini-button" id="shelf-search-toggle" title="搜索收藏" aria-label="搜索收藏" aria-controls="shelf-search-field" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="5.8"/><path d="m15 15 4 4"/></svg></button>
+              <button type="button" class="mini-button" id="shelf-reload" title="刷新收藏" aria-label="刷新收藏">↻</button>
+            </div>
+          </div>
+          <label class="shelf-search" id="shelf-search-field" for="shelf-search" hidden><span class="sr-only">搜索收藏</span><input type="search" id="shelf-search" placeholder="片名或 TMDb ID" autocomplete="off"></label>
           <div class="shelf-filters" role="group" aria-label="筛选剧集与观看时间线">
             <button type="button" class="mini-button" data-shelf-filter="all" aria-pressed="true">全部</button>
             <button type="button" class="mini-button" data-shelf-filter="queued" aria-pressed="false">🕒 待看</button>
@@ -125,7 +132,6 @@
             <button type="button" class="mini-button" data-shelf-filter="watched" aria-pressed="false">✅ 已看 · 时间线</button>
             <button type="button" class="mini-button" data-shelf-filter="archived" aria-pressed="false">📦 归档</button>
           </div>
-          <label class="shelf-search" id="shelf-search-field" for="shelf-search"><span>搜索收藏</span><input type="search" id="shelf-search" placeholder="片名或 TMDb ID" autocomplete="off"></label>
           <div id="series-shelf-list" aria-live="polite">正在读取…</div>
         </section>
       </section>
@@ -226,6 +232,6 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="home.js?v=1.0.2" defer></script>
-  <script src="app.js?v=1.0.3" defer></script>
+  <script src="app.js?v=1.0.4" defer></script>
 </body>
 </html>

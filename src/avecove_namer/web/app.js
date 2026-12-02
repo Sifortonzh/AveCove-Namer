@@ -184,6 +184,7 @@ function renderShelf(items) {
   const visible = pinOrder(pinScope,(timeline ? watchedShelfItems(items) : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length) : archived ? items.filter(item => item.shelfHidden) : shelfItems.filter(item => shelfFilter === 'all' || item[shelfFilter])).filter(matchesQuery),pinKey);
   host.classList.toggle('shelf-timeline', timeline);
   host.classList.toggle('edition-shelf-grid', grid);
+  host.classList.toggle('cinema-series-grid', grid && !!visible.length);
   $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : `${visible.length+movies.length} / ${shelfItems.length+movieFavorites.size}`;
   $$('[data-shelf-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === shelfFilter)));
   if (!visible.length && !movies.length) {
@@ -477,7 +478,10 @@ function miniAction(text, run) {
   return button;
 }
 function editionCoverCard(item) {
-  const card = document.createElement('article'); card.className = 'cover-card';
+  const series = item.kind === 'tv';
+  const hasProgress = series && item.season !== undefined && item.episode !== undefined;
+  const card = document.createElement('article');
+  card.className = 'cover-card' + (series ? ' series-cinema' : '') + (hasProgress ? ' series-has-progress' : '');
   const name = item.originalTitle || item.title || item.translatedTitle || ('TMDb ' + item.id);
   const open = document.createElement('button');open.className = 'cover-card-open';open.type = 'button';
   open.dataset.workkey = item.kind + ':' + item.id;
@@ -501,38 +505,78 @@ function editionCoverCard(item) {
     logo.onerror = () => { logo.remove();title.classList.remove('has-series-logo');text.className=''; };
     logo.src=logoUrl;title.append(logo);
   }
-  const meta = document.createElement('small');meta.textContent = [item.year,item.kind === 'movie' ? '电影' : '剧集'].filter(Boolean).join(' · ');
-  open.append(frame,title,meta);
+  const meta = document.createElement('small');meta.className='cover-meta';
+  meta.textContent = [item.year, series && item.rating > 0 ? `TMDb ${Number(item.rating).toFixed(1)}` : series ? '剧集' : '电影'].filter(Boolean).join(' · ');
+  open.append(frame,title);
+  if (series && item.translatedTitle && item.translatedTitle !== name) {
+    const translated = document.createElement('span');translated.className='cover-translated';translated.textContent=item.translatedTitle;open.append(translated);
+  }
+  open.append(meta);
+  if (series) {
+    const badges = document.createElement('span');badges.className='shelf-badges cover-badges';
+    if (item.certification) {
+      const badge = document.createElement('span');badge.className='shelf-badge rating-'+ratingTone(item.certification);
+      badge.textContent=[item.certificationCountry,item.certification].filter(Boolean).join(' · ');badges.append(badge);
+    }
+    for (const genre of shelfGenreLabels(item)) {
+      const badge = document.createElement('span');badge.className='shelf-badge genre-'+genreTone(genre);badge.textContent=genre;badges.append(badge);
+    }
+    if (badges.children?.length) open.append(badges);
+    const counts = [Number.isInteger(item.season_count) ? `${item.season_count} 季` : '',
+                    Number.isInteger(item.episode_count) ? `正式集 ${item.episode_count} 集` : '',
+                    item.has_specials ? '另含特别篇' : ''].filter(Boolean);
+    if (counts.length) {
+      const line = document.createElement('small');line.className='cover-counts';line.textContent=counts.join(' · ');open.append(line);
+    }
+  }
   const tools = document.createElement('div');tools.className='cover-card-tools';
   const statuses = [
     ...(item.shelfHidden ? ['已归档'] : []),
     ...(item.watching ? ['在看'] : []), ...(item.queued ? ['待看'] : []),
-    ...(item.watched ? ['已看'] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
+    ...(item.watched ? ['全剧已看'] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
     ...(item.favorite ? ['已收藏'] : []),
   ];
   const state = document.createElement('span');state.className='cover-status';state.textContent=statuses.join(' · ') || '未标记观看';
   tools.append(state);
   const favorite = miniAction(item.favorite ? '★' : '☆',() => editionFavorite(item,favorite));
   favorite.setAttribute('aria-label', item.favorite ? '取消收藏' : '收藏');
-  favorite.setAttribute('aria-pressed',String(!!item.favorite));tools.append(favorite);
-  if (item.kind === 'tv') {
-    const more = document.createElement('details');more.className='cover-more';
-    const summary = document.createElement('summary');summary.textContent='更多';
+  favorite.title=item.favorite?'取消收藏':'收藏';
+  favorite.setAttribute('aria-pressed',String(!!item.favorite));
+  if (series) {
+    const entries = Object.entries(item.seasonCompletions || {}).sort((a,b) => String(b[1]?.watchedDate || '').localeCompare(String(a[1]?.watchedDate || '')));
+    const record = item.watched ? item : entries[0]?.[1];
+    if (record?.watchedDate) {
+      const scope = item.watched ? null : Number(entries[0][0]);
+      const date = miniAction(['📅 '+completionLabel(scope),record.watchedDate,personalStars(record.personalStars)].filter(Boolean).join(' · '),
+                              () => openWatchedDate(item.id,name,scope));
+      date.className='cover-watch-date';date.title='编辑完看日期和评分';tools.append(date);
+    }
+    const iconAction = (glyph,label,run) => {
+      const button=miniAction(glyph,run);button.title=label;button.setAttribute('aria-label',label);return button;
+    };
     const actions = shelfActions(item.id,name);
     const extraFavorite = actions.querySelector('[data-shelf-action="favorite"]');
     if (extraFavorite) actions.removeChild(extraFavorite);
-    actions.append(miniAction('查单集',() => openEpisodeDialog(item.id,name)),
-                   miniAction('源数据',() => {switchView('tmdb');loadSource(item.id)}),
-                   miniAction('录入进度',() => openProgressDialog(item.id)),
-                   miniAction(item.shelfHidden ? '恢复' : '归档',() => archiveShelfItem(item.id,!!item.shelfHidden).catch(error => toast(error.message,true))),
-                   pinButton('tmdb-shelf:'+shelfFilter,String(item.id),() => renderShelf([...savedSeries.values()])));
-    more.append(summary,actions);
-    if (item.season !== undefined) {
-      const progress = document.createElement('div');progress.className='cover-progress';progress.innerHTML=progressMarkup(item);more.append(progress);
+    actions.classList.add('cover-icon-actions');
+    for (const action of actions.children) {
+      if (!action.dataset.shelfAction) continue;
+      action.dataset.compact='true';const key=action.dataset.shelfAction;
+      paintShelfStatus(action,key,item[key] || (key==='watched'&&entries.length),name);
     }
-    tools.append(more);
+    actions.append(iconAction('🎬','查询单集',() => openEpisodeDialog(item.id,name)),
+                   iconAction('🖼️','源数据与图片',() => {switchView('tmdb');loadSource(item.id)}),
+                   iconAction('✏️','录入观看进度',() => openProgressDialog(item.id)),
+                   iconAction(item.shelfHidden?'↩️':'📦',item.shelfHidden?'恢复':'归档',() => archiveShelfItem(item.id,!!item.shelfHidden).catch(error => toast(error.message,true))),
+                   pinButton('tmdb-shelf:'+shelfFilter,String(item.id),() => renderShelf([...savedSeries.values()])),
+                   favorite);
+    tools.append(actions);
+  } else {
+    tools.append(favorite);
   }
   card.append(open,tools);
+  if (hasProgress) {
+    const progress = document.createElement('div');progress.className='series-card-progress';progress.innerHTML=progressMarkup(item);card.append(progress);
+  }
   return card;
 }
 function editionFavorite(item, button, allowUndo = true) {
@@ -1722,6 +1766,19 @@ $('#watched-remove').addEventListener('click', () => {
 $$('[data-shelf-filter]').forEach(button => button.addEventListener('click', () => { shelfFilter = button.dataset.shelfFilter; renderShelf([...savedSeries.values()]); }));
 loadShelf();
 loadMovieFavorites();
+function toggleShelfSearch(open) {
+  const field=$('#shelf-search-field'), input=$('#shelf-search'), button=$('#shelf-search-toggle');
+  field.hidden=!open;button.setAttribute('aria-expanded',String(open));
+  if (open) input.focus();
+  else {
+    if (input.value) { input.value='';renderShelf([...savedSeries.values()]); }
+    button.focus();
+  }
+}
+$('#shelf-search-toggle').addEventListener('click',() => toggleShelfSearch($('#shelf-search-field').hidden));
+$('#shelf-search').addEventListener('keydown',event => {
+  if (event.key==='Escape') { event.preventDefault();toggleShelfSearch(false); }
+});
 $('#shelf-search').addEventListener('input',event => {
   if (!event.isComposing) renderShelf([...savedSeries.values()]);
 });

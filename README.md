@@ -6,7 +6,9 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.0.3
+## Current release: 1.0.4
+
+- Series favorites use wider backdrop cards with visible action icons, season progress on the right and total progress at the bottom. Search is next to refresh.
 
 - The wider home feature fits the entire backdrop. Series cards use the existing TMDb title logo when it loads and keep the title text as a fallback.
 
