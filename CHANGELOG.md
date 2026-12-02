@@ -1,5 +1,11 @@
 # Changelog / 更新记录
 
+## 1.0.2 — 2026-12-02
+
+- Use shared desktop top and mobile bottom navigation; keep batch selection and preview reachable in a single-column workflow.
+- Show wide, low-banner cards in My Library, and make the TMDb and cloud lookup controls independent.
+- Keep the home hero and first pending slot stable during initial loading; simplify supporting copy.
+
 ## 1.0.1 — 2026-12-02
 
 - Restore stacked resource processing and add local title/ID search to My Series without changing its cards.

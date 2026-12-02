@@ -15,38 +15,33 @@
   </script>
   <link rel="stylesheet" href="styles.css?v=0.7.24">
   <link rel="stylesheet" href="home.css?v=1.0.0">
-  <link rel="stylesheet" href="edition.css?v=1.0.1">
+  <link rel="stylesheet" href="edition.css?v=1.0.2">
 </head>
 <body>
   <div class="shell">
-    <button class="nav-scrim" id="nav-scrim" aria-label="关闭导航" hidden></button>
-    <aside class="sidebar" id="tool-sidebar">
+    <header class="site-header">
       <a class="brand" href="#home" aria-label="AveCove Namer 首页">
         <img class="brand-wordmark" src="namer-wordmark.svg?v=1.0.0" alt="Namer" width="150" height="46">
         <span class="status-dot" id="service-status" role="img" aria-label="连接中" title="连接中"></span>
       </a>
-      <nav aria-label="工具导航">
+      <nav class="primary-nav" aria-label="主要导航">
         <button class="nav-item active" data-view="home" aria-current="page"><span>◈</span>首页</button>
-        <button class="nav-item" data-view="namer"><span>✦</span>资源处理 <small id="namer-nav-count" hidden></small></button>
+        <button class="nav-item" data-view="namer"><span>✦</span>资源处理<small id="namer-nav-count" hidden></small></button>
         <button class="nav-item" data-view="tmdb"><span>⌕</span>影视检索</button>
         <button class="nav-item" data-view="shelf"><span>✿</span>收藏</button>
       </nav>
-    </aside>
+      <a class="home-link" href="https://banwugan.avecove.com/">Banwugan</a>
+    </header>
 
     <main>
-      <header class="topbar">
-        <button class="mobile-menu" id="mobile-menu" aria-label="打开导航" aria-expanded="false" aria-controls="tool-sidebar">☰</button>
-        <h1 id="page-title">AveCove Namer</h1>
-        <a class="home-link" href="https://banwugan.avecove.com/">Banwugan</a>
-        <span class="date" id="today"></span>
-      </header>
+      <h1 id="page-title" class="sr-only">AveCove Namer</h1>
 
       <section class="view active cinema-home" id="view-home" aria-label="影视工作台首页">
         <section class="cinema-hero" id="cinema-hero" aria-label="首页精选">
           <div class="cinema-art" id="cinema-art" aria-hidden="true"></div>
           <div class="cinema-shade" aria-hidden="true"></div>
           <div class="cinema-content">
-            <p class="cinema-kicker"><span aria-hidden="true"></span> <b id="cinema-reason">AVECOVE · MEDIA DESK</b></p>
+            <p class="cinema-kicker"><span aria-hidden="true"></span> <b id="cinema-reason">近期精选</b></p>
             <h2 id="cinema-title">让每一部，<br>都有自己的位置。</h2>
             <p id="cinema-subtitle">整理、入库与追剧，从这里开始。</p>
             <div id="cinema-stages" class="cinema-stages" hidden></div>
@@ -62,19 +57,19 @@
             <button type="button" id="cinema-pause" aria-label="暂停轮播" aria-pressed="false">Ⅱ</button>
           </div>
         </section>
-        <section class="home-next" id="home-next" aria-labelledby="home-next-title" hidden>
-          <header class="intake-head"><div><p class="cinema-section-kicker">WORK IN PROGRESS</p><h2 id="home-next-title">继续处理</h2></div><button class="mini-button" type="button" data-nav="namer">处理工作台</button></header>
-          <div id="home-next-list" class="intake-list"></div>
+        <section class="home-next" id="home-next" aria-labelledby="home-next-title" aria-busy="true">
+          <header class="intake-head"><h2 id="home-next-title">继续处理</h2><button class="mini-button" type="button" data-nav="namer">处理工作台</button></header>
+          <div id="home-next-list" class="intake-list"><p class="intake-empty">正在读取待处理作品…</p></div>
         </section>
         <section class="home-recent" aria-labelledby="home-favorites-title">
-          <header class="intake-head"><div><p class="cinema-section-kicker">YOUR COLLECTION</p><h2 id="home-favorites-title">最近收藏</h2></div><button class="mini-button" type="button" data-nav="shelf">全部收藏</button></header>
+          <header class="intake-head"><h2 id="home-favorites-title">最近收藏</h2><button class="mini-button" type="button" data-nav="shelf">全部收藏</button></header>
           <div class="home-favorite-grid" id="home-favorites"></div>
         </section>
         <details class="intake home-log">
         <summary>入库动态</summary>
         <section aria-labelledby="intake-title">
           <header class="intake-head">
-            <div><p class="cinema-section-kicker">LIBRARY ACTIVITY</p><h2 id="intake-title">入库动态</h2></div>
+            <h2 id="intake-title">入库动态</h2>
             <button class="mini-button intake-refresh" type="button" id="intake-refresh" aria-label="刷新入库动态" title="刷新入库动态">↻</button>
           </header>
           <div class="intake-toolbar">
@@ -101,9 +96,9 @@
           <label class="grow"><span>剧名、电影名或 TMDb ID</span><input id="tmdb-query" autocomplete="off" placeholder="例如：现在不是出轨的问题 / 301418" required></label>
           <label class="year-field"><span>年份（可选）</span><input id="tmdb-year" inputmode="numeric" placeholder="2026"></label>
           <button class="secondary" id="library-search-button" type="button">查我的网盘</button>
-          <button class="primary" type="submit">查询</button>
+          <button class="primary" type="submit">查询 TMDb</button>
         </form>
-        <div id="library-search-result" class="availability-card idle"><span>收藏检查</span><strong>输入资源名称，看看是否已经收藏</strong></div>
+        <div id="library-search-result" class="availability-card idle" aria-live="polite"><span>网盘匹配</span><strong>按片名或 TMDb ID 查找网盘目录</strong></div>
         <div id="tmdb-workspace" class="tmdb-workspace">
           <div id="tmdb-result" class="result-space empty-state"><span class="empty-icon">⌕</span><p>输入名称或 ID 开始查询</p></div>
           <aside id="tmdb-artwork" class="tmdb-artwork" hidden aria-label="剧集封面与剧照" aria-live="polite"></aside>
@@ -119,7 +114,7 @@
 
       <section class="view" id="view-shelf">
         <section class="series-shelf saved-shows" aria-label="我的剧集与观看时间线">
-          <div class="result-toolbar"><h2>我的剧集 <small id="shelf-count"></small></h2><button type="button" class="mini-button" id="shelf-reload" title="刷新剧集" aria-label="刷新剧集">↻</button></div>
+          <div class="result-toolbar"><h2>我的影视 <small id="shelf-count"></small></h2><button type="button" class="mini-button" id="shelf-reload" title="刷新收藏" aria-label="刷新收藏">↻</button></div>
           <div class="shelf-filters" role="group" aria-label="筛选剧集与观看时间线">
             <button type="button" class="mini-button" data-shelf-filter="all" aria-pressed="true">全部</button>
             <button type="button" class="mini-button" data-shelf-filter="queued" aria-pressed="false">🕒 待看</button>
@@ -130,15 +125,13 @@
             <button type="button" class="mini-button" data-shelf-filter="watched" aria-pressed="false">✅ 已看 · 时间线</button>
             <button type="button" class="mini-button" data-shelf-filter="archived" aria-pressed="false">📦 归档</button>
           </div>
-          <label class="shelf-search" id="shelf-search-field" for="shelf-search"><span>搜索剧集</span><input type="search" id="shelf-search" placeholder="片名或 TMDb ID" autocomplete="off"></label>
+          <label class="shelf-search" id="shelf-search-field" for="shelf-search"><span>搜索收藏</span><input type="search" id="shelf-search" placeholder="片名或 TMDb ID" autocomplete="off"></label>
           <div id="series-shelf-list" aria-live="polite">正在读取…</div>
         </section>
       </section>
 
       <section class="view" id="view-namer">
-        <div class="section-head"><h2>改名工作台</h2><div class="section-actions"><button class="secondary" id="namer-directory-reload" type="button">↻ 刷新列表</button><button class="secondary" id="open-scope-rescan" type="button">校准缓存…</button></div></div>
-        <div class="queue-toolbar batch-priority" aria-label="跨盘批量改名"><div><strong>跨盘批量改名</strong><span id="namer-queue-count" aria-live="polite">尚未选择项目</span></div><div class="section-actions"><button class="secondary" id="namer-clear-queue" type="button" disabled>清空选择</button><button class="primary" id="namer-plan-queue" type="button" disabled>批量生成预览 →</button></div></div>
-        <div id="namer-selected" class="namer-selected" hidden aria-label="已选择的作品"></div>
+        <div class="section-head"><h2>改名工作台</h2><div class="section-actions"><button class="secondary" id="namer-directory-reload" type="button">↻ 重新扫描目录</button><button class="secondary" id="open-scope-rescan" type="button">校准缓存…</button></div></div>
         <div class="workflow-divider"><span>目录</span></div>
         <div class="manual-workbench">
           <div class="path-presets grouped-presets namer-presets" id="namer-presets" aria-label="Namer 常用路径"></div>
@@ -152,25 +145,28 @@
             <label class="check-field"><input id="namer-fill-missing" type="checkbox" checked><span>合集：补建待入库目录</span></label>
           </form>
         </div>
+        <details class="work-selection" id="namer-selection">
+          <summary id="namer-selection-heading">本次处理</summary>
+          <div id="namer-selected" class="namer-selected" aria-label="已选择的作品"></div>
+          <button class="mini-button" id="namer-clear-queue" type="button" disabled>清空选择</button>
+        </details>
         <div id="namer-result" class="result-space empty-state"></div>
         <details class="namer-utilities" id="namer-utilities"><summary>辅助工具</summary>
           <div class="queue-toolbar utility-log"><div><strong>📥 收录通知</strong><span id="handoff-status" aria-live="polite"></span></div><div class="section-actions"><button type="button" class="secondary" id="handoff-reload">刷新通知</button><button type="button" class="secondary" id="handoff-ack" disabled>本批已处理 / 忽略</button><button type="button" class="primary" id="handoff-add" disabled>加入批量队列</button></div></div>
           <div class="queue-toolbar utility-log"><div><strong>LitePan · Vesta 更新日志</strong><span id="litepan-changes-status" aria-live="polite"></span></div><div class="section-actions"><button type="button" class="secondary" id="litepan-changes-reload">刷新变化</button><button type="button" class="secondary" id="litepan-changes-ack" disabled>本批已处理 / 忽略</button><button type="button" class="secondary" id="litepan-changes-add" disabled>加入本批更新</button></div></div>
         </details>
+        <div class="preview-dock" aria-label="批量预览操作">
+          <button id="namer-queue-count" type="button" class="secondary" aria-controls="namer-selection" aria-expanded="false">已选 0 项</button>
+          <button id="namer-plan-queue" type="button" class="primary" disabled>生成预览</button>
+        </div>
       </section>
 
 
     </main>
   </div>
-  <nav class="mobile-primary-nav" aria-label="主要导航">
-    <button type="button" class="nav-item active" data-view="home" aria-current="page"><span>◈</span>首页</button>
-    <button type="button" class="nav-item" data-view="namer"><span>✦</span>处理</button>
-    <button type="button" class="nav-item" data-view="tmdb"><span>⌕</span>检索</button>
-    <button type="button" class="nav-item" data-view="shelf"><span>✿</span>收藏</button>
-  </nav>
   <dialog id="work-detail" class="detail-drawer" aria-labelledby="work-detail-title">
     <div class="detail-body">
-      <div class="result-toolbar"><p class="cinema-section-kicker">TITLE DETAILS</p><button id="work-detail-close" class="mini-button" type="button" aria-label="关闭作品详情">✕ 关闭</button></div>
+      <div class="result-toolbar detail-head"><button id="work-detail-close" class="mini-button" type="button" aria-label="关闭作品详情">✕ 关闭</button></div>
       <h2 id="work-detail-title"></h2><p class="meta" id="work-detail-meta"></p>
       <p class="detail-summary" id="work-detail-overview" aria-live="polite"></p>
       <div class="detail-actions"><button class="primary" id="work-detail-save" type="button">收藏</button><button class="mini-button" id="work-detail-episode" type="button" hidden>查单集</button><a class="mini-button" id="work-detail-tmdb" target="_blank" rel="noopener noreferrer">TMDb</a></div>
@@ -229,7 +225,7 @@
     </form>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="home.js?v=1.0.0" defer></script>
-  <script src="app.js?v=1.0.1" defer></script>
+  <script src="home.js?v=1.0.2" defer></script>
+  <script src="app.js?v=1.0.2" defer></script>
 </body>
 </html>

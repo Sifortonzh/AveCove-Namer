@@ -38,7 +38,6 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
     if (row.detectedAt) labels.push(['LitePan 已发现','quiet']);
     if (row.renamedAt) labels.push(row.partial ? ['Namer 部分整理','warn'] : ['Namer 已整理','good']);
     if (row.pending) labels.push(['待整理','warn']);
-    if (row.indexed) labels.push(['缓存已命中','good']);
     if (row.notification === 'sent') labels.push(['Drivemby 已接收','good']);
     if (row.notification === 'retry') labels.push(['刷新待重试','warn']);
     if (row.notification === 'unmatched') labels.push(['Drivemby 未匹配目录','warn']);
@@ -82,6 +81,8 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
     const pending = data?.pendingActivity || [];
     const rows = [...selected.map(row => ({...row, chosen:true})), ...pending.filter(row => !selectedPaths.has(row.path))];
     pendingCount(Number.isInteger(data?.pending) ? data.pending : null);
+    if (!data && !rows.length) return;
+    next.setAttribute('aria-busy','false');
     next.hidden = !rows.length;
     get('home-next-list').replaceChildren(...rows.slice(0, 3).map(row => {
       const article = element('article',null,'intake-row');
@@ -219,13 +220,20 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
         art.replaceChildren();
         title.textContent = '让每一部，都有自己的位置。';
         subtitle.textContent = '整理、入库与追剧，从这里开始。';
-        get('cinema-reason').textContent = 'AVECOVE · MEDIA DESK';
+        get('cinema-reason').textContent = '近期精选';
         get('cinema-stages').hidden = true;
         featureAction.hidden = true;
       }
       if (active && slides.length && (!activeSlide || oldSignature !== JSON.stringify(slides))) select(Math.max(0, newSelection));
     }).catch(() => {
-      if (!data) list.replaceChildren(element('p', '入库记录暂不可用，请稍后刷新。','intake-empty'));
+      if (!data) {
+        list.replaceChildren(element('p', '入库记录暂不可用，请稍后刷新。','intake-empty'));
+        get('home-next').setAttribute('aria-busy','false');
+        const retry = element('button','重试读取待办','mini-button');
+        retry.type='button';retry.onclick=reload;
+        const empty = element('p','暂时无法读取待办。 ','intake-empty');empty.append(retry);
+        get('home-next-list').replaceChildren(empty);
+      }
     }).finally(() => { list.setAttribute('aria-busy', 'false'); request = null; });
     return request;
   }

@@ -11,6 +11,19 @@ from avecove_namer.webapp import App
 
 
 class EditionTests(unittest.TestCase):
+    def test_movie_numeric_lookup_uses_detail_and_can_skip_cloud_matching(self):
+        app = App.__new__(App)
+        client = Mock()
+        client.details.return_value = {'title':'007：无暇赴死','original_title':'No Time to Die',
+                                       'release_date':'2021-09-29','original_language':'en'}
+        app.tmdb = lambda: client
+        app.library_search = Mock(side_effect=AssertionError('TMDb query requested no cloud lookup'))
+        reply = app.search({'kind':'movie','query':'370172','skip_library':True})
+        self.assertEqual(reply['results'][0]['title'],'007：无暇赴死')
+        self.assertEqual(reply['results'][0]['year'],2021)
+        client.details.assert_called_once_with(370172,'movie','zh-CN')
+        client.search.assert_not_called()
+
     def test_initial_scoped_cache_preserves_same_names_and_reconciles_move(self):
         with TemporaryDirectory() as folder, patch.object(cache,'INDEX_PATH',Path(folder)/'index.json'):
             us, uk = '/115/00剧/01美','/115/00剧/01英'

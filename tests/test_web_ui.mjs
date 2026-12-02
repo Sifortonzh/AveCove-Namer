@@ -175,12 +175,7 @@ assert.equal(element('#tmdb-history').open,true);
 vm.runInContext('switchView("namer")',context);
 assert.equal(element('#page-title').textContent, '资源处理');
 assert.doesNotMatch(fs.readFileSync(new URL('../src/avecove_namer/web/index.html', import.meta.url), 'utf8'), /scout-workbench|巡影收录目录|AveCove Media Tools/);
-element('#mobile-menu').listeners.click();
-assert.equal(element('#mobile-menu').getAttribute('aria-expanded'),'true');
-assert.equal(element('#nav-scrim').hidden,false);
-element('#nav-scrim').listeners.click();
-assert.equal(element('#mobile-menu').getAttribute('aria-expanded'),'false');
-assert.equal(element('#nav-scrim').hidden,true);
+assert.equal(context.document.documentElement.dataset.view,'namer');
 vm.runInContext('renderSearch([{id:1399,kind:"tv",title:"权力的游戏"}], "tv")', context);
 assert.match(element('#tmdb-result').innerHTML, /🎬 查询单集/);
 vm.runInContext('renderSearch([{id:843,kind:"movie",title:"花樣年華"}], "movie")', context);
@@ -285,7 +280,10 @@ console.log('Series facts UI: season distribution, regional classifications, mis
 element('#tmdb-query').value='1399'; element('#tmdb-year').value='';
 const beforeIdLookup=calls.length;
 await element('#tmdb-form').listeners.submit({preventDefault(){}});
-const lookupById = calls.slice(beforeIdLookup).find(call=>call.url.endsWith('/api/library/search'));
+assert.equal(calls.slice(beforeIdLookup).some(call=>call.url.endsWith('/api/library/search')),false);
+await element('#library-search-button').listeners.click();
+const lookupById = calls.at(-1);
+assert.match(lookupById.url,/\/api\/library\/search$/);
 assert.equal(JSON.parse(lookupById.options.body).index_only, true, 'TMDb ID lookup checks only the local cache');
 
 const shelfStart = calls.length;
@@ -306,5 +304,16 @@ element('#shelf-search').listeners.input({});
 assert.equal(element('#shelf-count').textContent,'2 / 2');
 assert.equal(calls.length,shelfStart,'Shelf search only filters existing local browser state');
 const markup = fs.readFileSync(new URL('../src/avecove_namer/web/index.html', import.meta.url), 'utf8');
-assert.doesNotMatch(markup,/resource-columns|resource-tabs/);
-assert.match(markup,/id="namer-queue-count"[\s\S]*id="namer-presets"[\s\S]*id="namer-result"/);
+assert.doesNotMatch(markup,/resource-columns|resource-tabs|tool-sidebar|mobile-menu/);
+assert.equal((markup.match(/data-view="/g) || []).length,4);
+assert.match(markup,/id="namer-presets"[\s\S]*id="namer-selection"[\s\S]*id="namer-result"[\s\S]*id="namer-plan-queue"/);
+vm.runInContext(`namerQueue.clear(); addNamerItems([
+ {name:'同名',path:'/115/00剧/01美/同名',kind:'tv'},
+ {name:'同名',path:'/123/00剧/01美/同名',kind:'tv'}
+]);`,context);
+assert.equal(element('#namer-queue-count').textContent,'已选 2 项');
+element('#namer-selected').children[0].children[1].onclick();
+assert.equal(vm.runInContext('namerQueue.has("/123/00剧/01美/同名")',context),true);
+assert.equal(element('#namer-queue-count').textContent,'已选 1 项');
+element('#namer-clear-queue').listeners.click();
+assert.equal(element('#namer-plan-queue').disabled,true);

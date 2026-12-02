@@ -404,7 +404,8 @@ class App:
                                    'title':str(payload.get('title') or old.get('title') or 'TMDb ' + ident)[:240],
                                    'originalTitle':str(payload.get('originalTitle') or old.get('originalTitle') or '')[:240],
                                    'year':str(payload.get('year') or old.get('year') or '')[:4],
-                                   'posterPath':_path_art(payload.get('posterPath') or old.get('posterPath'))}
+                                   'posterPath':_path_art(payload.get('posterPath') or old.get('posterPath')),
+                                   'backdropPath':_path_art(payload.get('backdropPath') or old.get('backdropPath'))}
                 else:
                     rows.pop(ident,None)
                 write_private_json(path,rows)
@@ -417,6 +418,7 @@ class App:
         work = self.tmdb().details(int(ident),kind,'zh-CN')
         name = 'name' if kind == 'tv' else 'title'
         return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
+                'backdropPath':work.get('backdrop_path'),
                 'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
 
     def directory_rescan(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -554,18 +556,35 @@ class App:
             raise ValueError("请输入剧名或电影名")
         query, inferred_year = normalized_lookup_query(raw_query)
         kind = str(payload.get("kind") or "tv")
+        if kind not in {'tv','movie'}:
+            raise ValueError('无效的作品类型')
         year_value = payload.get("year")
         year = int(year_value) if year_value else inferred_year
-        results = self.tmdb().search(query, kind, year, "zh-CN")
+        client = self.tmdb()
         resolved_kind = kind
-        if not results:
+        exact_movie = kind == 'movie' and re.fullmatch(r'[1-9][0-9]{0,8}',raw_query)
+        if exact_movie:
+            try:
+                details = client.details(int(raw_query), 'movie', 'zh-CN')
+            except TMDBError as exc:
+                if getattr(exc.__cause__, 'code', None) != 404:
+                    raise
+                details = None
+            stamp = str((details or {}).get('release_date') or '')[:4]
+            results = [{'id':int(raw_query),'title':details.get('title'),'original_title':details.get('original_title'),
+                        'year':int(stamp) if stamp.isdigit() else None,'overview':details.get('overview'),
+                        'language':details.get('original_language'),'poster_path':details.get('poster_path'),
+                        'backdrop_path':details.get('backdrop_path')}] if details else []
+        else:
+            results = client.search(query, kind, year, "zh-CN")
+        if not results and not exact_movie:
             resolved_kind = "movie" if kind == "tv" else "tv"
-            results = self.tmdb().search(query, resolved_kind, year, "zh-CN")
+            results = client.search(query, resolved_kind, year, "zh-CN")
         for item in results:
             item["kind"] = resolved_kind
             item["recommended_name"] = recommended_folder_name(item)
         from .directory_index import INDEX_PATH
-        if INDEX_PATH.is_file():
+        if payload.get('skip_library') is not True and INDEX_PATH.is_file():
             names = {normalized_media_name(query)}
             exact = [item for item in results if any(
                 normalized_media_name(item.get(key)) in names for key in ("title", "original_title")

@@ -175,13 +175,11 @@ function renderShelf(items) {
   const timeline = shelfFilter === 'watched';
   const shelfItems = items.filter(onSeriesShelf);
   const archived = shelfFilter === 'archived';
-  const grid = ['all','favorite','movie'].includes(shelfFilter);
-  const movieOnly = shelfFilter === 'movie';
+  const grid = !timeline && shelfFilter !== 'episodes';
   const search = document.querySelector('#shelf-search');
-  $('#shelf-search-field').hidden = movieOnly;
-  const query = movieOnly ? '' : normalizeShelfSearch(search.value);
+  const query = normalizeShelfSearch(search.value);
   const matchesQuery = item => !query || shelfTitleMatches(item,query);
-  const movies = grid && !query ? [...movieFavorites.values()] : [];
+  const movies = ['all','favorite','movie'].includes(shelfFilter) ? [...movieFavorites.values()].filter(matchesQuery) : [];
   const pinScope='tmdb-shelf:'+shelfFilter, pinKey=item=>timeline?`${item.id}:${item.completedSeason??'all'}`:String(item.id);
   const visible = pinOrder(pinScope,(timeline ? watchedShelfItems(items) : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length) : archived ? items.filter(item => item.shelfHidden) : shelfItems.filter(item => shelfFilter === 'all' || item[shelfFilter])).filter(matchesQuery),pinKey);
   host.classList.toggle('shelf-timeline', timeline);
@@ -190,7 +188,7 @@ function renderShelf(items) {
   $$('[data-shelf-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === shelfFilter)));
   if (!visible.length && !movies.length) {
     const empty = document.createElement('p'); empty.className = 'shelf-empty';
-    empty.textContent = query ? '没有匹配的剧集，试试其他片名或 TMDb ID。' : timeline ? '还没有观看记录。查询剧集后点“已观看”，就会按完成日期出现在这里。' : items.length ? '这个分组还没有剧集，切换“全部”查看。' : '查询剧集后点“收藏”“在看”或“已观看”，留住下一次与好故事相遇的位置。'; host.append(empty);
+    empty.textContent = query ? '没有匹配的作品，试试其他片名或 TMDb ID。' : timeline ? '还没有观看记录。查询剧集后点“已观看”，就会按完成日期出现在这里。' : '这个分组暂无作品。'; host.append(empty);
   }
   const imageURL = (path, size) => /^\/[\w-]+\.(jpg|png|webp)$/.test(path || '') ? `https://image.tmdb.org/t/p/${size}${path}` : '';
   if (grid) {
@@ -394,9 +392,14 @@ function fail(target, error) {
   toast(error.message || String(error), true);
 }
 
+let currentDrive = mediaPathGroups[0].root;
+try {
+  const savedDrive = globalThis.sessionStorage?.getItem('namer-current-drive');
+  if (mediaPathGroups.some(provider => provider.root === savedDrive)) currentDrive = savedDrive;
+} catch {}
 function presetMarkup() {
-  return mediaPathGroups.map(provider => `<section class="preset-provider">
-    <strong>${provider.label}</strong>
+  return mediaPathGroups.map(provider => `<details class="preset-provider" name="namer-drive" data-provider="${provider.root}"${provider.root === currentDrive ? ' open' : ''}>
+    <summary><strong>${provider.label}</strong><small class="provider-count" hidden></small></summary>
     <div class="preset-directory-list">
       <span class="preset-type">剧集</span>
       ${tvDirectories.map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00剧/${name}/">${name}</button>`).join('')}
@@ -407,7 +410,7 @@ function presetMarkup() {
         ${(animeDirectories[provider.root] || []).map(name => `<button type="button" data-kind="tv" data-path="/${provider.root}/00漫/${name}/">${name}</button>`).join('')}
       </details>
     </div>
-  </section>`).join('');
+  </details>`).join('');
 }
 
 $('#namer-presets').innerHTML = presetMarkup();
@@ -426,7 +429,8 @@ function switchView(name) {
   });
   $$('.view').forEach(view => view.classList.toggle('active', view.id === `view-${name}`));
   $('#page-title').textContent = titles[name];
-  closeMobileNav();
+  document.documentElement.dataset.view = name;
+  if (name === 'namer') loadActualPresets();
   if (location.hash !== '#' + name) location.hash = name;
   home?.setActive(name === 'home');
   if (history) $('#tmdb-history').open = true;
@@ -462,10 +466,10 @@ $('#scope-rescan-form').addEventListener('submit', async event => {
   finally { button.disabled = false; }
 });
 
-function editionImage(path) {
-  return /^\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/.test(path || '') ? `https://image.tmdb.org/t/p/w342${path}` : '';
+function editionImage(path, size = 'w342') {
+  return /^\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/.test(path || '') ? `https://image.tmdb.org/t/p/${size}${path}` : '';
 }
-let editionDetailRevision = 0, editionDetailOpener, editionDetailItem;
+let editionDetailRevision = 0, editionDetailOpener, editionDetailItem, editionDetailScroll = 0;
 const detail = $('#work-detail');
 function miniAction(text, run) {
   const button = document.createElement('button');
@@ -474,25 +478,50 @@ function miniAction(text, run) {
 }
 function editionCoverCard(item) {
   const card = document.createElement('article'); card.className = 'cover-card';
-  const name = item.translatedTitle || item.originalTitle || item.title || ('TMDb ' + item.id);
+  const name = item.originalTitle || item.title || item.translatedTitle || ('TMDb ' + item.id);
   const open = document.createElement('button');open.className = 'cover-card-open';open.type = 'button';
+  open.dataset.workkey = item.kind + ':' + item.id;
   open.onclick = () => openEditionDetail({...item,title:name},open);
-  const frame = document.createElement('span');frame.className = 'cover-frame';frame.textContent = name.slice(0,1);
-  if (editionImage(item.posterPath || item.poster)) {
-    const image = document.createElement('img');image.alt='';image.loading='lazy';image.src=editionImage(item.posterPath || item.poster);
-    image.onerror = () => image.remove();frame.append(image);
-  }
+  const frame = document.createElement('span');frame.className = 'cover-banner';frame.setAttribute('aria-hidden','true');
+  const addCover = (backdrop) => {
+    const path = backdrop ? editionImage(item.backdropPath || item.backdrop,'w780') : editionImage(item.posterPath || item.poster,'w154');
+    if (!path) return false;
+    const image = document.createElement('img');image.alt='';image.loading='lazy';image.decoding='async';
+    image.className = backdrop ? 'cover-backdrop' : 'cover-poster';image.src=path;
+    image.onerror = () => { image.remove(); if (backdrop) addCover(false); };frame.append(image);return true;
+  };
+  if (!addCover(true)) addCover(false);
   const title = document.createElement('strong');title.className='cover-card-title';title.textContent=name;title.title=name;
   const meta = document.createElement('small');meta.textContent = [item.year,item.kind === 'movie' ? '电影' : '剧集'].filter(Boolean).join(' · ');
   open.append(frame,title,meta);
   const tools = document.createElement('div');tools.className='cover-card-tools';
+  const statuses = [
+    ...(item.shelfHidden ? ['已归档'] : []),
+    ...(item.watching ? ['在看'] : []), ...(item.queued ? ['待看'] : []),
+    ...(item.watched ? ['已看'] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
+    ...(item.favorite ? ['已收藏'] : []),
+  ];
+  const state = document.createElement('span');state.className='cover-status';state.textContent=statuses.join(' · ') || '未标记观看';
+  tools.append(state);
   const favorite = miniAction(item.favorite ? '★' : '☆',() => editionFavorite(item,favorite));
   favorite.setAttribute('aria-label', item.favorite ? '取消收藏' : '收藏');
   favorite.setAttribute('aria-pressed',String(!!item.favorite));tools.append(favorite);
   if (item.kind === 'tv') {
-    const episode = miniAction('🎬',() => openEpisodeDialog(item.id,name));episode.setAttribute('aria-label','查单集');
-    const archive = miniAction('📦',() => archiveShelfItem(item.id).catch(error => toast(error.message,true)));archive.setAttribute('aria-label','归档');
-    tools.append(episode,archive);
+    const more = document.createElement('details');more.className='cover-more';
+    const summary = document.createElement('summary');summary.textContent='更多';
+    const actions = shelfActions(item.id,name);
+    const extraFavorite = actions.querySelector('[data-shelf-action="favorite"]');
+    if (extraFavorite) actions.removeChild(extraFavorite);
+    actions.append(miniAction('查单集',() => openEpisodeDialog(item.id,name)),
+                   miniAction('源数据',() => {switchView('tmdb');loadSource(item.id)}),
+                   miniAction('录入进度',() => openProgressDialog(item.id)),
+                   miniAction(item.shelfHidden ? '恢复' : '归档',() => archiveShelfItem(item.id,!!item.shelfHidden).catch(error => toast(error.message,true))),
+                   pinButton('tmdb-shelf:'+shelfFilter,String(item.id),() => renderShelf([...savedSeries.values()])));
+    more.append(summary,actions);
+    if (item.season !== undefined) {
+      const progress = document.createElement('div');progress.className='cover-progress';progress.innerHTML=progressMarkup(item);more.append(progress);
+    }
+    tools.append(more);
   }
   card.append(open,tools);
   return card;
@@ -506,7 +535,7 @@ async function setEditionFavorite(item, enabled, button, allowUndo) {
   if (button) button.disabled = true;
   try {
     const movie = item.kind === 'movie';
-    const data = movie ? await api('/api/work/favorites',{id:String(item.id),enabled,title:item.title,year:item.year,posterPath:item.posterPath || item.poster_path || item.poster,originalTitle:item.originalTitle || item.original_title})
+    const data = movie ? await api('/api/work/favorites',{id:String(item.id),enabled,title:item.title,year:item.year,posterPath:item.posterPath || item.poster_path || item.poster,backdropPath:item.backdropPath || item.backdrop_path,originalTitle:item.originalTitle || item.original_title})
       : await api('/api/tmdb/shelf', {id:String(item.id),action:'favorite',enabled,title:item.originalTitle || item.original_title || item.title});
     if (movie) movieFavorites = new Map(data.items.map(saved => [String(saved.id),saved]));
     renderShelf(movie ? [...savedSeries.values()] : data.items);
@@ -542,6 +571,7 @@ function openEditionDetail(input, opener) {
   editionDetailItem = item;
   const revision = ++editionDetailRevision;
   editionDetailOpener = opener || document.activeElement;
+  if (!detail.open) editionDetailScroll = globalThis.scrollY || 0;
   $('#work-detail-feedback').textContent = '';
   detail.dataset.id = id;
   $('#work-detail-title').textContent = item.title;
@@ -579,7 +609,8 @@ function openEditionDetail(input, opener) {
       resources.append(miniAction('选目录核对',() => $('#open-scope-rescan').click()));
       return;
     }
-    resources.replaceChildren(...result.matches.slice(0,8).map(match => {
+    const label = document.createElement('p');label.className='meta';label.textContent='目录缓存已命中';
+    resources.replaceChildren(label,...result.matches.slice(0,8).map(match => {
       const row = document.createElement('p');row.className = 'detail-path';row.textContent = match.path + ' ';
       const verify = miniAction('核对并入队',async () => {
         verify.disabled = true;
@@ -600,48 +631,65 @@ $('#work-detail-close').addEventListener('click', () => detail.close());
 detail.addEventListener('close', () => {
   ++editionDetailRevision;
   if ($('#episode-dialog').open) return;
-  if (editionDetailOpener?.isConnected !== false) editionDetailOpener?.focus();
-  else $('.view.active button')?.focus();
+  const key = editionDetailItem ? editionDetailItem.kind + ':' + editionDetailItem.id : null;
+  const focus = editionDetailOpener?.isConnected ? editionDetailOpener : key && $(`.view.active [data-workkey="${key}"]`);
+  (focus || $('.view.active button'))?.focus({preventScroll:true});
+  globalThis.scrollTo?.(0, editionDetailScroll);
 });
-function closeMobileNav() {
-  $('.sidebar').classList.remove('open');
-  $('#nav-scrim').hidden = true;
-  $('#mobile-menu').setAttribute('aria-expanded', 'false');
+const screenArea = globalThis.visualViewport;
+if (screenArea) {
+  const adjustForKeyboard = () => {
+    const input = document.activeElement;
+    const offset = input?.matches('input:not([type=checkbox]), textarea') && screenArea.scale <= 1.01
+      ? Math.max(0, document.documentElement.clientHeight - screenArea.height - screenArea.offsetTop) : 0;
+    document.documentElement.style.setProperty('--keyboard-offset', `${offset > 60 ? Math.round(offset) : 0}px`);
+    if (offset > 60 && input.getBoundingClientRect().bottom > screenArea.height + screenArea.offsetTop - 128) {
+      input.scrollIntoView({block:'center'});
+    }
+  };
+  screenArea.addEventListener('resize',adjustForKeyboard);
+  document.addEventListener('focusout',() => setTimeout(adjustForKeyboard,0));
 }
-$('#mobile-menu').addEventListener('click', () => {
-  const open = $('#mobile-menu').getAttribute('aria-expanded') !== 'true';
-  $('.sidebar').classList.toggle('open', open);
-  $('#nav-scrim').hidden = !open;
-  $('#mobile-menu').setAttribute('aria-expanded', String(open));
-});
-$('#nav-scrim').addEventListener('click', closeMobileNav);
+let tmdbRequestNumber = 0, libraryRequestNumber = 0;
+const readSearch = () => ({query:$('#tmdb-query').value.trim(), year:$('#tmdb-year').value.trim(), kind:mediaKind});
+const sameSearch = search => {
+  const current = readSearch();
+  return current.query === search.query && current.year === search.year && current.kind === search.kind;
+};
+function resetSearchResults() {
+  ++tmdbRequestNumber; ++libraryRequestNumber;
+  hideArtwork();
+  const target = $('#tmdb-result');
+  target.className = 'result-space empty-state';
+  target.innerHTML = '<p>输入名称或 ID 开始查询</p>';
+  const index = $('#library-search-result');
+  index.className = 'availability-card idle';
+  index.innerHTML = '<span>网盘匹配</span><strong>按片名或 TMDb ID 查找网盘目录</strong>';
+}
+$('#tmdb-query').addEventListener('input',resetSearchResults);
+$('#tmdb-year').addEventListener('input',resetSearchResults);
 $$('.segmented button').forEach(button => button.addEventListener('click', () => {
   $$('.segmented button').forEach(item => item.classList.remove('active'));
   button.classList.add('active');
   mediaKind = button.dataset.kind;
-  $('.notice').textContent = mediaKind === 'tv' ? '输入剧集 ID 会直接读取源语言单集信息；输入名称会先列出匹配结果。' : '电影查询返回片名、原名、年份和原始语言。';
+  resetSearchResults();
 }));
 
 $('#tmdb-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const query = $('#tmdb-query').value.trim();
-  const year = $('#tmdb-year').value.trim();
+  const search = readSearch(), {query,kind} = search;
   if (!query) return;
   hideArtwork();
-  const kind = mediaKind;
-  const library = checkLibrary(query, kind);
-  const libraryRequest = libraryRequestNumber;
+  const request = ++tmdbRequestNumber;
   if (kind === 'tv' && /^\d+$/.test(query)) return loadSource(query);
   const target = $('#tmdb-result');
   loading(target, '正在搜索 TMDb');
   try {
-    const data = await api('/api/tmdb/search', {query, year, kind});
-    if (libraryRequest !== libraryRequestNumber || kind !== mediaKind || query !== $('#tmdb-query').value.trim()) return;
+    const data = await api('/api/tmdb/search', {...search,skip_library:true});
+    if (request !== tmdbRequestNumber || !sameSearch(search)) return;
     renderSearch(data.results, data.resolved_kind || mediaKind);
-    if (data.library_match?.found && !(await library)?.found && libraryRequest === libraryRequestNumber
-        && kind === mediaKind && query === $('#tmdb-query').value.trim()) renderLibrary(data.library_match);
   } catch (error) {
-    if (libraryRequest !== libraryRequestNumber || kind !== mediaKind || query !== $('#tmdb-query').value.trim()) return;
+    if (request !== tmdbRequestNumber || !sameSearch(search)) return;
     fail(target, error);
     const retry = document.createElement('button'); retry.className = 'mini-button';
     retry.type = 'button'; retry.textContent = '重试搜索'; retry.onclick = () => $('#tmdb-form').requestSubmit();
@@ -649,57 +697,52 @@ $('#tmdb-form').addEventListener('submit', async event => {
   }
 });
 
-$('#library-search-button').addEventListener('click', async () => {
-  const query = $('#tmdb-query').value.trim();
-  const year = $('#tmdb-year').value.trim();
-  const kind = mediaKind;
-  const lookup = checkLibrary(query, kind);
-  const request = libraryRequestNumber;
-  const local = await lookup;
-  if (!query || local?.found || local?.source !== 'directory-index' || /^\d+$/.test(query)
-      || request !== libraryRequestNumber) return;
-  try {
-    const data = await api('/api/tmdb/search', {query, year, kind});
-    if (data.library_match?.found && request === libraryRequestNumber && kind === mediaKind
-        && query === $('#tmdb-query').value.trim()) renderLibrary(data.library_match);
-  } catch (_) {
-    // Leave the local result visible when TMDb is temporarily unavailable.
-  }
-});
-
-let libraryRequestNumber = 0;
-async function checkLibrary(query, kind = mediaKind) {
+$('#library-search-button').addEventListener('click',checkLibrary);
+async function checkLibrary() {
+  const search = readSearch(), {query,kind} = search;
   const request = ++libraryRequestNumber;
   const target = $('#library-search-result');
   if (!query) {
     target.className = 'availability-card missing';
-    target.innerHTML = '<span>收藏检查</span><strong>请先输入资源名称</strong>';
+    target.innerHTML = '<span>网盘匹配</span><strong>请先输入资源名称</strong>';
     $('#tmdb-query').focus();
     return;
   }
   target.className = 'availability-card checking';
-  target.innerHTML = '<span>正在查询</span><strong>正在检索目录记录…</strong>';
+  target.innerHTML = '<span>网盘匹配</span><strong>正在检索目录…</strong>';
   try {
-    const data = await api('/api/library/search', {query, kind, ...(/^\d+$/.test(query) ? {index_only:true} : {})});
-    if (request === libraryRequestNumber && kind === mediaKind) renderLibrary(data);
-    return data;
+    let data = await api('/api/library/search', {query, kind, ...(/^\d+$/.test(query) ? {index_only:true} : {})});
+    if (request !== libraryRequestNumber || !sameSearch(search)) return;
+    if (!data.found && data.source === 'directory-index' && !/^\d+$/.test(query)) {
+      try {
+        const resolved = await api('/api/tmdb/search',search);
+        if (resolved.library_match?.found && resolved.resolved_kind === kind) data = resolved.library_match;
+      } catch {}
+    }
+    if (request === libraryRequestNumber && sameSearch(search)) renderLibrary(data);
   } catch (error) {
-    if (request !== libraryRequestNumber || kind !== mediaKind) return;
+    if (request !== libraryRequestNumber || !sameSearch(search)) return;
     target.className = 'availability-card missing';
-    target.innerHTML = `<span>查询失败</span><strong>${escapeHtml(error.message || error)}</strong>`;
+    target.innerHTML = '<span>网盘匹配</span><strong>网盘匹配失败</strong>';
+    target.append(miniAction('重试网盘匹配',checkLibrary));
   }
 }
 
 function renderLibrary(data) {
-    const target = $('#library-search-result');
-    target.className = `availability-card ${data.found ? 'found' : 'missing'}`;
-    const indexed = data.source === 'directory-index';
-    const stamp = indexed && data.indexedAt ? new Date(data.indexedAt * 1000).toLocaleString() : '';
-    target.innerHTML = `<div><span>${indexed ? '目录索引' : data.found ? '已收藏' : '暂未收藏'}</span><strong>${escapeHtml(data.message)}</strong>${stamp ? `<p>更新：${escapeHtml(stamp)} · 缓存记录，不代表实时状态</p>` : ''}</div>${data.matches.length ? `<div class="availability-paths">${data.matches.map(item => `<button class="availability-path" type="button" data-path="${escapeHtml(item.path)}"><b>${escapeHtml(item.provider)}</b><small>${escapeHtml(item.path)}</small></button>`).join('')}</div>` : `<p>${indexed ? '未命中仅表示当前目录记录中没有匹配项。' : '目前在已接入的网盘目录中没有找到匹配资源。'}</p>`}`;
-    $$('.availability-path').forEach(button => button.addEventListener('click', async () => {
-      await navigator.clipboard.writeText(button.dataset.path);
-      toast('网盘路径已复制');
-    }));
+    const target = $('#library-search-result'), matches = data.matches || [];
+    target.className = `availability-card ${matches.length ? 'found' : 'missing'}`;
+    target.innerHTML = `<div><span>网盘匹配</span><strong>${matches.length ? `找到 ${matches.length} 个目录` : '未找到匹配目录'}</strong></div>`;
+    for (const item of matches) {
+      const entry = document.createElement('details');entry.className='library-match';
+      const summary = document.createElement('summary');
+      summary.textContent = providerLabel(item.provider || item.path.split('/')[1]) + ' · ' + (item.name || item.path.split('/').filter(Boolean).at(-1));
+      const path = document.createElement('code');path.textContent=item.path;
+      entry.append(summary,path,miniAction('复制路径', async () => {
+        try { await navigator.clipboard.writeText(item.path);toast('网盘路径已复制'); }
+        catch { toast('无法复制，可展开后手动选取路径',true); }
+      }));
+      target.append(entry);
+    }
 }
 
 function seriesInfoMarkup(data) {
@@ -1171,36 +1214,40 @@ function createPresetGroup(provider, category) {
   return group;
 }
 
-let directoriesLoading = false;
-async function loadActualPresets() {
-  if (directoriesLoading) return;
-  directoriesLoading = true;
+async function loadActualPresets(force = false) {
+  const section = $('#namer-presets').querySelector(`.preset-provider[data-provider="${currentDrive}"]`);
+  const provider = mediaPathGroups.find(item => item.root === currentDrive);
+  if (!section?.open || !provider || section.dataset.loaded === 'loading' || (!force && section.dataset.loaded)) return;
+  section.dataset.loaded = 'loading';
   const reload = $('#namer-directory-reload');
   reload.disabled = true; reload.textContent = '正在读取…';
-  const host = $('#namer-presets');
   try {
-  for (const provider of mediaPathGroups) {
-    const section = [...host.querySelectorAll('.preset-provider')].find(node => node.querySelector('strong')?.textContent === provider.label);
-    if (!section) continue;
     const list = section.querySelector('.preset-directory-list');
-    list.innerHTML = '';
+    list.replaceChildren();
     for (const category of presetCategories) {
       const group = createPresetGroup(provider, category);
       list.append(group);
       if (!category.collapsed) await loadPresetGroup(group, provider, category);
     }
-  }
+    section.dataset.loaded = 'true';
   } finally {
-    directoriesLoading = false;
+    if (section.dataset.loaded === 'loading') section.dataset.loaded = '';
     reload.disabled = false; reload.textContent = '↻ 重新扫描目录';
   }
 }
 
+$('#namer-presets').querySelectorAll('.preset-provider').forEach(section => section.addEventListener('toggle', () => {
+  if (!section.open) return;
+  currentDrive = section.dataset.provider;
+  try { globalThis.sessionStorage?.setItem('namer-current-drive',currentDrive); } catch {}
+  if (document.documentElement.dataset.view === 'namer') loadActualPresets();
+}));
 $('#namer-directory-reload').addEventListener('click', async () => {
-  await loadActualPresets();
+  const section = $('#namer-presets').querySelector(`.preset-provider[data-provider="${currentDrive}"]`);
+  if (section) section.open = true;
+  await loadActualPresets(true);
   toast('目录列表已重新读取，已勾选项目保留；展开可读取最新子目录');
 });
-loadActualPresets();
 
 function renderIdentification(data) {
   const target = $('#namer-result');
@@ -1392,20 +1439,40 @@ function beginNamerForPath(path, kind) {
 function updateNamerQueue() {
   persistQueue();
   const count = namerQueue.size;
-  const providers = new Set([...namerQueue.values()].map(item => item.provider || item.path.split('/')[1]));
-  $('#namer-queue-count').textContent = count ? `已选 ${count} 个目录 · ${providers.size} 个网盘 · 串行处理` : '展开目录，勾选需要改名的作品';
+  $('#namer-queue-count').textContent = `已选 ${count} 项`;
+  $('#namer-selection-heading').textContent = `本次处理 · ${count}`;
+  const selectedRows = [...namerQueue.values()];
+  const driveOf = item => item.path.split('/')[1];
+  const nameCounts = new Map();
+  for (const item of selectedRows) {
+    const key = driveOf(item) + ':' + item.name;
+    nameCounts.set(key,(nameCounts.get(key) || 0) + 1);
+  }
+  $('#namer-presets').querySelectorAll('.preset-provider').forEach(group => {
+    const selection = selectedRows.filter(item => driveOf(item) === group.dataset.provider).length;
+    const badge = group.querySelector('.provider-count');
+    badge.hidden = !selection;
+    badge.textContent = `已选 ${selection}`;
+  });
   $('#namer-plan-queue').disabled = !count || !!activeBatchId || batchPreviewBuilding;
   $('#namer-clear-queue').disabled = !count;
   $$('.preset-work-check').forEach(check => {
     check.checked = namerQueue.has(check.dataset.path);
     check.closest('.preset-work').classList.toggle('selected', check.checked);
   });
-  const selected = $('#namer-selected'); selected.hidden = !count;
+  const selected = $('#namer-selected');
   selected.replaceChildren();
-  for (const item of namerQueue.values()) {
-    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'namer-selected-item';
-    remove.textContent = `${providerLabel(item.provider || item.path.split('/')[1])} · ${item.name} ×`; remove.title = `移除：${item.path}`;
-    remove.addEventListener('click', () => { namerQueue.delete(item.path); updateNamerQueue(); }); selected.append(remove);
+  if (!count) selected.append('尚未选择作品');
+  for (const item of selectedRows) {
+    const row = document.createElement('article'); row.className = 'selected-work';
+    const info = document.createElement('div');
+    const title = document.createElement('strong'); title.textContent = item.name;
+    const meta = document.createElement('small'); meta.textContent = providerLabel(driveOf(item));
+    if (nameCounts.get(driveOf(item) + ':' + item.name) > 1) meta.textContent += ' · ' + item.path.split('/').slice(2,-1).join('/');
+    info.append(title,meta);
+    const remove = miniAction('移除', () => { namerQueue.delete(item.path); updateNamerQueue(); });
+    remove.setAttribute('aria-label',`移除 ${item.name}（${meta.textContent}）`);
+    row.append(info,remove); selected.append(row);
   }
 }
 
@@ -1417,6 +1484,12 @@ function addNamerItems(items) {
 }
 
 $('#namer-plan-queue').addEventListener('click', planNamerQueue);
+$('#namer-queue-count').addEventListener('click', () => {
+  const panel = $('#namer-selection'); panel.open = true;
+  panel.scrollIntoView({block:'start'});
+  $('#namer-selection-heading').focus({preventScroll:true});
+});
+$('#namer-selection').addEventListener('toggle', () => $('#namer-queue-count').setAttribute('aria-expanded',String($('#namer-selection').open)));
 $('#namer-clear-queue').addEventListener('click', () => { namerQueue.clear(); updateNamerQueue(); });
 
 async function planNamerQueue() {
@@ -1471,6 +1544,8 @@ async function planNamerQueue() {
   });
   batchPreviewBuilding = false;
   updateNamerQueue();
+  if (namerBatchPlans.some(plan => plan.error)) target.append(miniAction('重试预览',planNamerQueue));
+  target.scrollIntoView?.({block:'start'});
 }
 
 async function applyNamerBatch(plans) {
@@ -1555,7 +1630,6 @@ $('#litepan-changes-ack').addEventListener('click', async () => {
   } catch (error) { toast(error.message, true); }
 });
 
-$('#today').textContent = new Intl.DateTimeFormat('zh-CN', {month:'long', day:'numeric', weekday:'short'}).format(new Date());
 applyScene();
 setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
