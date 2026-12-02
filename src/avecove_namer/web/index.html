@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="styles.css?v=0.7.24">
   <link rel="stylesheet" href="home.css?v=1.0.0">
-  <link rel="stylesheet" href="edition.css?v=1.0.0">
+  <link rel="stylesheet" href="edition.css?v=1.0.1">
 </head>
 <body>
   <div class="shell">
@@ -130,23 +130,15 @@
             <button type="button" class="mini-button" data-shelf-filter="watched" aria-pressed="false">✅ 已看 · 时间线</button>
             <button type="button" class="mini-button" data-shelf-filter="archived" aria-pressed="false">📦 归档</button>
           </div>
+          <label class="shelf-search" id="shelf-search-field" for="shelf-search"><span>搜索剧集</span><input type="search" id="shelf-search" placeholder="片名或 TMDb ID" autocomplete="off"></label>
           <div id="series-shelf-list" aria-live="polite">正在读取…</div>
         </section>
       </section>
 
       <section class="view" id="view-namer">
         <div class="section-head"><h2>改名工作台</h2><div class="section-actions"><button class="secondary" id="namer-directory-reload" type="button">↻ 刷新列表</button><button class="secondary" id="open-scope-rescan" type="button">校准缓存…</button></div></div>
-        <div class="resource-tabs" role="group" aria-label="资源处理视图">
-          <button class="mini-button" type="button" id="resource-tab-browse" aria-pressed="true">待选资源</button>
-          <button class="mini-button" type="button" id="resource-tab-queue" aria-pressed="false">处理队列</button>
-        </div>
-        <div class="resource-columns" id="resource-columns" data-tab="browse">
-        <div class="resource-pane resource-queue">
         <div class="queue-toolbar batch-priority" aria-label="跨盘批量改名"><div><strong>跨盘批量改名</strong><span id="namer-queue-count" aria-live="polite">尚未选择项目</span></div><div class="section-actions"><button class="secondary" id="namer-clear-queue" type="button" disabled>清空选择</button><button class="primary" id="namer-plan-queue" type="button" disabled>批量生成预览 →</button></div></div>
         <div id="namer-selected" class="namer-selected" hidden aria-label="已选择的作品"></div>
-        <div id="namer-result" class="result-space empty-state"></div>
-        </div>
-        <div class="resource-pane resource-browse">
         <div class="workflow-divider"><span>目录</span></div>
         <div class="manual-workbench">
           <div class="path-presets grouped-presets namer-presets" id="namer-presets" aria-label="Namer 常用路径"></div>
@@ -160,8 +152,7 @@
             <label class="check-field"><input id="namer-fill-missing" type="checkbox" checked><span>合集：补建待入库目录</span></label>
           </form>
         </div>
-        </div>
-        </div>
+        <div id="namer-result" class="result-space empty-state"></div>
         <details class="namer-utilities" id="namer-utilities"><summary>辅助工具</summary>
           <div class="queue-toolbar utility-log"><div><strong>📥 收录通知</strong><span id="handoff-status" aria-live="polite"></span></div><div class="section-actions"><button type="button" class="secondary" id="handoff-reload">刷新通知</button><button type="button" class="secondary" id="handoff-ack" disabled>本批已处理 / 忽略</button><button type="button" class="primary" id="handoff-add" disabled>加入批量队列</button></div></div>
           <div class="queue-toolbar utility-log"><div><strong>LitePan · Vesta 更新日志</strong><span id="litepan-changes-status" aria-live="polite"></span></div><div class="section-actions"><button type="button" class="secondary" id="litepan-changes-reload">刷新变化</button><button type="button" class="secondary" id="litepan-changes-ack" disabled>本批已处理 / 忽略</button><button type="button" class="secondary" id="litepan-changes-add" disabled>加入本批更新</button></div></div>
@@ -239,6 +230,6 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="home.js?v=1.0.0" defer></script>
-  <script src="app.js?v=1.0.0" defer></script>
+  <script src="app.js?v=1.0.1" defer></script>
 </body>
 </html>

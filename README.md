@@ -6,11 +6,12 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.0.0
+## Current release: 1.0.1
 
 - Cinema home: one cohesive feature at a time, pending work, personal favorites and the intake log.
 - Search and details: posters, title disambiguation, a shared details panel and persistent movie/series favorites. Returning from details leaves the search intact.
-- Resources: choose on the left and review on the right, or switch tabs on mobile. An indexed path must be verified before it can be queued from details.
+- Resources: batch actions, folder selection and results appear vertically on all screens. An indexed path must be verified before it can be queued from details.
+- My Series: search the current shelf filter by title or TMDb ID without changing the existing cards.
 - Persistent index: existing local snapshots plus journaled changes; use **Resources → Reconcile cache** for one category. This reads direct children only, not video contents or the full drive.
 
 - The new cinema home combines recent library activity with shows you're watching. It uses TMDb imagery where available and keeps the Namer, TMDb and Favorite workflows separate from the featured cover.

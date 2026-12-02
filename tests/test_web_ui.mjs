@@ -287,3 +287,24 @@ const beforeIdLookup=calls.length;
 await element('#tmdb-form').listeners.submit({preventDefault(){}});
 const lookupById = calls.slice(beforeIdLookup).find(call=>call.url.endsWith('/api/library/search'));
 assert.equal(JSON.parse(lookupById.options.body).index_only, true, 'TMDb ID lookup checks only the local cache');
+
+const shelfStart = calls.length;
+vm.runInContext(`shelfFilter='all';renderShelf([
+  {id:'1399',originalTitle:'Game of Thrones',translatedTitle:'权力的游戏'},
+  {id:'157744',originalTitle:'1923'}
+])`,context);
+for (const value of [' 权力的 ','GAME OF THRONES','ＴＭＤＢ：１３９９','1923','157744']) {
+  element('#shelf-search').value = value;
+  element('#shelf-search').listeners.input({});
+  assert.equal(element('#shelf-count').textContent,'1 / 2');
+}
+element('#shelf-search').value = '找不到';
+element('#shelf-search').listeners.input({});
+assert.equal(element('#shelf-count').textContent,'0 / 2');
+element('#shelf-search').value = '';
+element('#shelf-search').listeners.input({});
+assert.equal(element('#shelf-count').textContent,'2 / 2');
+assert.equal(calls.length,shelfStart,'Shelf search only filters existing local browser state');
+const markup = fs.readFileSync(new URL('../src/avecove_namer/web/index.html', import.meta.url), 'utf8');
+assert.doesNotMatch(markup,/resource-columns|resource-tabs/);
+assert.match(markup,/id="namer-queue-count"[\s\S]*id="namer-presets"[\s\S]*id="namer-result"/);

@@ -27,16 +27,15 @@ html[data-scene="night"] .primary { color:#0d2720; }
 .search-identity { display:flex; align-items:flex-start; gap:12px; min-width:0; }
 .search-identity > div { min-width:0; overflow-wrap:anywhere; }
 .search-detail { text-align:left; background:none; border:0; color:var(--text); font:inherit; padding:0; }
-.resource-columns { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(260px,1fr); gap:16px; align-items:start; }
-.resource-pane { min-width:0; }
-.resource-browse { grid-column:1; grid-row:1; }
-.resource-queue { grid-column:2; grid-row:1; }
-.resource-pane .form-card { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.resource-pane .form-card > .wide { grid-column:1/-1; }
-.resource-queue .batch-priority { margin:0; }
-.resource-queue .section-actions { flex-wrap:wrap; }
-.resource-tabs { display:none; }
-.resource-queue .namer-selected-item { max-width:100%; text-align:left; overflow-wrap:anywhere; }
+#view-namer .batch-priority .section-actions { flex-wrap:wrap; }
+#view-namer .namer-selected-item { max-width:100%; text-align:left; overflow-wrap:anywhere; }
+.shelf-search { display:block; max-width:360px; margin:0 0 12px; }
+.shelf-search[hidden] { display:none; }
+.shelf-search input { width:100%; }
+@media (min-width:621px) and (max-width:1150px) {
+  #view-namer .form-card { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #view-namer .form-card .wide { grid-column:1/-1; }
+}
 .detail-drawer { width:min(520px,100%); max-width:100%; border:0; padding:0; height:100dvh; max-height:100dvh; margin:0 0 0 auto; background:var(--bg); color:var(--text); }
 .detail-drawer::backdrop { background:rgb(5 14 18 / .58); }
 .detail-drawer > .detail-body { max-height:100dvh; overflow:auto; padding:clamp(16px,4vw,32px); }
@@ -59,9 +58,6 @@ html[data-scene="night"] .primary { color:#0d2720; }
   main { padding-bottom:85px; }
   .toast { bottom:calc(65px + env(safe-area-inset-bottom)); }
   .home-favorite-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .resource-columns { display:block; }
-  .resource-tabs { display:flex; gap:8px; margin-bottom:10px; }
-  .resource-columns[data-tab="browse"] .resource-queue,.resource-columns[data-tab="queue"] .resource-browse { display:none; }
 }
 @media(max-width:680px) {
   .cinema-home .cinema-hero { min-height:clamp(310px,62svh,430px); }

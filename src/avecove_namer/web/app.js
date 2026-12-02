@@ -176,16 +176,21 @@ function renderShelf(items) {
   const shelfItems = items.filter(onSeriesShelf);
   const archived = shelfFilter === 'archived';
   const grid = ['all','favorite','movie'].includes(shelfFilter);
-  const movies = grid ? [...movieFavorites.values()] : [];
+  const movieOnly = shelfFilter === 'movie';
+  const search = document.querySelector('#shelf-search');
+  $('#shelf-search-field').hidden = movieOnly;
+  const query = movieOnly ? '' : normalizeShelfSearch(search.value);
+  const matchesQuery = item => !query || shelfTitleMatches(item,query);
+  const movies = grid && !query ? [...movieFavorites.values()] : [];
   const pinScope='tmdb-shelf:'+shelfFilter, pinKey=item=>timeline?`${item.id}:${item.completedSeason??'all'}`:String(item.id);
-  const visible = pinOrder(pinScope,timeline ? watchedShelfItems(items) : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length) : archived ? items.filter(item => item.shelfHidden) : shelfItems.filter(item => shelfFilter === 'all' || item[shelfFilter]),pinKey);
+  const visible = pinOrder(pinScope,(timeline ? watchedShelfItems(items) : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length) : archived ? items.filter(item => item.shelfHidden) : shelfItems.filter(item => shelfFilter === 'all' || item[shelfFilter])).filter(matchesQuery),pinKey);
   host.classList.toggle('shelf-timeline', timeline);
   host.classList.toggle('edition-shelf-grid', grid);
   $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : `${visible.length+movies.length} / ${shelfItems.length+movieFavorites.size}`;
   $$('[data-shelf-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === shelfFilter)));
   if (!visible.length && !movies.length) {
     const empty = document.createElement('p'); empty.className = 'shelf-empty';
-    empty.textContent = timeline ? '还没有观看记录。查询剧集后点“已观看”，就会按完成日期出现在这里。' : items.length ? '这个分组还没有剧集，切换“全部”查看。' : '查询剧集后点“收藏”“在看”或“已观看”，留住下一次与好故事相遇的位置。'; host.append(empty);
+    empty.textContent = query ? '没有匹配的剧集，试试其他片名或 TMDb ID。' : timeline ? '还没有观看记录。查询剧集后点“已观看”，就会按完成日期出现在这里。' : items.length ? '这个分组还没有剧集，切换“全部”查看。' : '查询剧集后点“收藏”“在看”或“已观看”，留住下一次与好故事相遇的位置。'; host.append(empty);
   }
   const imageURL = (path, size) => /^\/[\w-]+\.(jpg|png|webp)$/.test(path || '') ? `https://image.tmdb.org/t/p/${size}${path}` : '';
   if (grid) {
@@ -282,6 +287,15 @@ function renderShelf(items) {
     } else host.append(card);
   }
   paintSavedControls();
+}
+function normalizeShelfSearch(value) {
+  return String(value || '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ');
+}
+function shelfTitleMatches(item, query) {
+  const byId = /^tmdb[\s:#=-]*(\d+)$/.exec(query);
+  if (byId) return String(item.id) === byId[1];
+  if (/^\d+$/.test(query) && String(item.id) === query) return true;
+  return [item.originalTitle,item.translatedTitle,item.title].some(title => normalizeShelfSearch(title).includes(query));
 }
 function paintSavedControls() {
   $$('[data-shelf-id]').forEach(button => { const item = savedSeries.get(button.dataset.shelfId), action = button.dataset.shelfAction; paintShelfStatus(button,action,item?.[action] || (action==='watched'&&Object.keys(item?.seasonCompletions || {}).length),item?.originalTitle || item?.title || ''); });
@@ -421,18 +435,6 @@ function switchView(name) {
 $$('.nav-item').forEach(item => item.addEventListener('click', () => switchView(item.dataset.view)));
 $$('[data-nav]').forEach(item => item.addEventListener('click', () => { switchView(item.dataset.nav); globalThis.scrollTo?.(0,0); }));
 
-const resourceScroll = {browse:0,queue:0};
-function resourceTab(tab, restore = true) {
-  const columns = $('#resource-columns');
-  if (columns.dataset.tab === tab) return;
-  if (columns.dataset.tab) resourceScroll[columns.dataset.tab] = globalThis.scrollY || 0;
-  columns.dataset.tab = tab;
-  $('#resource-tab-browse').setAttribute('aria-pressed',String(tab === 'browse'));
-  $('#resource-tab-queue').setAttribute('aria-pressed',String(tab === 'queue'));
-  if (restore) globalThis.scrollTo?.(0,resourceScroll[tab] || 0);
-}
-$('#resource-tab-browse').addEventListener('click', () => resourceTab('browse'));
-$('#resource-tab-queue').addEventListener('click', () => resourceTab('queue'));
 $('#open-scope-rescan').addEventListener('click', async () => {
   const panel = $('#scope-rescan'), select = $('#scope-rescan-select');
   $('#scope-rescan-result').textContent = '正在读取分类…';
@@ -1560,7 +1562,7 @@ const initial = location.hash.slice(1);
 home = globalThis.createNamerHome?.({
   api,
   label: providerLabel,
-  openWorkbench: () => { switchView('namer'); resourceTab(namerQueue.size ? 'queue' : 'browse',false); globalThis.scrollTo?.(0, 0); },
+  openWorkbench: () => { switchView('namer'); globalThis.scrollTo?.(0, 0); },
   queueItems: () => [...namerQueue.values()],
   pendingCount: count => {
     const counter = $('#namer-nav-count'); counter.hidden = !count;
@@ -1570,7 +1572,6 @@ home = globalThis.createNamerHome?.({
     addNamerItems([item]);
     if (!namerQueue.has(item.path)) return;
     switchView('namer');
-    resourceTab('queue',false);
     globalThis.scrollTo?.(0, 0);
     toast('已加入改名队列');
   },
@@ -1638,3 +1639,7 @@ $('#watched-remove').addEventListener('click', () => {
 $$('[data-shelf-filter]').forEach(button => button.addEventListener('click', () => { shelfFilter = button.dataset.shelfFilter; renderShelf([...savedSeries.values()]); }));
 loadShelf();
 loadMovieFavorites();
+$('#shelf-search').addEventListener('input',event => {
+  if (!event.isComposing) renderShelf([...savedSeries.values()]);
+});
+$('#shelf-search').addEventListener('compositionend',() => renderShelf([...savedSeries.values()]));

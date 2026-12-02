@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 1.0.1 — 2026-12-02
+
+- Restore stacked resource processing and add local title/ID search to My Series without changing its cards.
+
 ## 1.0.0 — 2026-12-02
 
 - Reframe the home around the feature, pending work and recent favorites. Add new viewfinder branding, consistent navigation and a responsive processing workspace.
