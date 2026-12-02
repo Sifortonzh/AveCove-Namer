@@ -3,6 +3,7 @@
 ## 1.0.6 — 2026-12-02
 
 - Show Ryan's Base as the header link label without changing its destination.
+- Shorten the watched filter label and share the translucent title-logo plate with the watch timeline.
 
 ## 1.0.5 — 2026-12-02
 
