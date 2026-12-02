@@ -315,6 +315,7 @@ const namerQueue = new Map();
 let namerBatchPlans = [];
 let activeBatchPaths = [];
 let activeBatchId = '';
+let batchPreviewBuilding = false;
 try {
   const data = JSON.parse(globalThis.sessionStorage?.getItem('namer-resource-queue-v1') || '{}');
   for (const row of (Array.isArray(data.selection) ? data.selection : []).slice(0,30)) {
@@ -1391,7 +1392,7 @@ function updateNamerQueue() {
   const count = namerQueue.size;
   const providers = new Set([...namerQueue.values()].map(item => item.provider || item.path.split('/')[1]));
   $('#namer-queue-count').textContent = count ? `已选 ${count} 个目录 · ${providers.size} 个网盘 · 串行处理` : '展开目录，勾选需要改名的作品';
-  $('#namer-plan-queue').disabled = !count;
+  $('#namer-plan-queue').disabled = !count || !!activeBatchId || batchPreviewBuilding;
   $('#namer-clear-queue').disabled = !count;
   $$('.preset-work-check').forEach(check => {
     check.checked = namerQueue.has(check.dataset.path);
@@ -1417,6 +1418,8 @@ $('#namer-plan-queue').addEventListener('click', planNamerQueue);
 $('#namer-clear-queue').addEventListener('click', () => { namerQueue.clear(); updateNamerQueue(); });
 
 async function planNamerQueue() {
+  if (activeBatchId || batchPreviewBuilding || !namerQueue.size) return;
+  batchPreviewBuilding = true;
   const button = $('#namer-plan-queue');
   const target = $('#namer-result');
   const items = [...namerQueue.values()];
@@ -1464,6 +1467,7 @@ async function planNamerQueue() {
     skip.addEventListener('click', () => { namerQueue.delete(plan.queue_item.path); row.querySelector('.status').textContent = '已跳过'; updateNamerQueue(); });
     actions.append(review, skip); row.append(actions);
   });
+  batchPreviewBuilding = false;
   updateNamerQueue();
 }
 
@@ -1475,7 +1479,7 @@ async function applyNamerBatch(plans) {
     const data = await api('/api/namer/batch/apply', {plan_ids:plans.map(plan => plan.plan_id), confirmation:$('#batch-apply-confirm').value});
     activeBatchPaths = plans.map(plan => plan.queue_item?.path || plan.root);
     activeBatchId = data.job_id;
-    persistQueue();
+    updateNamerQueue();
     toast('批量改名已在后台严格串行启动');
     pollNamerBatchJob(data.job_id);
   } catch (error) { toast(error.message || String(error), true); button.disabled = false; }
