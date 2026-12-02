@@ -43,6 +43,60 @@ def _changes_path():
     return INDEX_PATH.with_name(INDEX_PATH.stem + '-namer.json')
 
 
+def _scopes_path():
+    return INDEX_PATH.with_name(INDEX_PATH.stem + '-scopes.json')
+
+
+def _scopes():
+    try:
+        data = json.loads(_scopes_path().read_text(encoding='utf-8'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _with_scopes(items, scopes):
+    rows = {row['path']: row for row in items}
+    for root, value in sorted(scopes.items(), key=lambda pair: pair[1]['capturedAt']):
+        prefix = root + '/'
+        refreshed = {row['path']: row for row in value['items']}
+        rows = {path: row for path, row in rows.items()
+                if not path.startswith(prefix) or prefix + path[len(prefix):].split('/', 1)[0] in refreshed}
+        def identity(row):
+            return (str(row['accountId']), str(row['directoryId'])) if row.get('accountId') and row.get('directoryId') else None
+        moved_ids = {identity(row): path for path, row in refreshed.items() if identity(row)}
+        moved_from = {path for path, row in rows.items() if identity(row) in moved_ids and
+                      moved_ids[identity(row)] != path}
+        if moved_from:
+            rows = {path: row for path, row in rows.items()
+                    if not any(path == old or path.startswith(old + '/') for old in moved_from)}
+        rows.update(refreshed)
+    return sorted(rows.values(), key=lambda row: row['path'])
+
+
+def publish_scope(root, items, captured_at):
+    rows = []
+    for item in items:
+        name = item.get('name')
+        if not isinstance(name, str) or '/' in name or name in {'', '.', '..'}:
+            raise ValueError('目录数据不完整，旧索引保留')
+        row = _record(root + '/' + name)
+        if row:
+            rows.append({**row, 'parentPath': root, 'directoryId': item.get('file_id') or None,
+                         'accountId': item.get('account_id') or None})
+    if len({row['path'] for row in rows}) != len(rows):
+        raise ValueError('同一来源返回重名目录，旧索引保留')
+    with _index_lock():
+        data = _scopes()
+        if data.get(root, {}).get('capturedAt', 0) > captured_at:
+            return len(data[root]['items'])
+        data[root] = {'capturedAt': captured_at, 'items': rows}
+        write_private_json(_scopes_path(), data)
+        if not INDEX_PATH.is_file():
+            write_private_json(INDEX_PATH, {'version':1, 'generatedAt':None, 'items':[]})
+    return len(rows)
+
+
 def _read_changes():
     try:
         changes = json.loads(_changes_path().read_text(encoding='utf-8'))
@@ -59,10 +113,10 @@ def _merge(items, batches):
         for source, target in batch['renames']:
             for path in tuple(rows):
                 if path == source or path.startswith(source + '/'):
-                    rows.pop(path)
+                    prior = rows.pop(path)
                     moved = _record(target + path[len(source):])
                     if moved:
-                        rows.setdefault(moved['path'], moved)
+                        rows.setdefault(moved['path'], {**prior, **moved, 'parentPath':str(PurePosixPath(moved['path']).parent)})
             row = _record(target)
             if row:
                 rows.setdefault(target, row)
@@ -80,6 +134,10 @@ def read_index():
         index = json.loads(INDEX_PATH.read_text(encoding='utf-8'))
         if index.get('version') != 1 or not isinstance(index.get('items'), list):
             raise ValueError('Invalid directory index')
+        scopes = _scopes()
+        if scopes:
+            index['items'] = _with_scopes(index['items'], scopes)
+            index['scopedAt'] = max(value['capturedAt'] for value in scopes.values()) // 1000000000
         try:
             changes = _read_changes()
         except (OSError, ValueError, AttributeError):
@@ -105,6 +163,8 @@ def record_namer_changes(root, operations, *, mode=None):
                 current_root = target + current_root[len(source):]
         elif kind == 'move_file' and isinstance(target, str):
             added.add(str(PurePosixPath(target).parent))
+        elif kind == 'create_directory' and _record(target):
+            added.add(target)
         elif kind in {'rename_video', 'rename_subtitle'} and mode != 'season_folders_only' and isinstance(target, str):
             if target.startswith(current_root + '/'):
                 added.add(current_root)
@@ -122,10 +182,19 @@ def record_namer_changes(root, operations, *, mode=None):
 def _publish_base(result):
     with _index_lock():
         changes = _read_changes()
-        merged = _merge(result['items'], changes['batches'])
+        scopes = _scopes()
+        for root, value in list(scopes.items()):
+            direct = {row['path'] for row in result['items'] if str(PurePosixPath(row['path']).parent) == root}
+            captured = {row['path'] for row in value['items']}
+            if direct == captured and captured:
+                del scopes[root]
+        scoped = _with_scopes(result['items'], scopes)
+        merged = _merge(scoped, changes['batches'])
         write_private_json(INDEX_PATH, result)
+        if _scopes() != scopes:
+            write_private_json(_scopes_path(), scopes)
         # Drop local records only once the daily snapshot independently agrees.
-        if changes['batches'] and merged == result['items']:
+        if changes['batches'] and merged == scoped:
             write_private_json(_changes_path(), {'batches': [], 'updatedAt': None})
         return merged
 
@@ -197,7 +266,8 @@ def build_index(state, roots):
             if not item.get('is_dir') or not item.get('id') or name in {'', '.', '..'} or '/' in name:
                 continue
             child = str(PurePosixPath(path) / name)
-            rows[child] = {'name': name, 'path': child, 'provider': PurePosixPath(child).parts[1], 'kind': kind}
+            rows[child] = {'name': name, 'path': child, 'provider': PurePosixPath(child).parts[1], 'kind': kind,
+                           'directoryId':str(item['id']), 'accountId':account, 'parentPath':path}
             pending.append((account, str(item['id']), child, kind))
     return {'version': 1, 'generatedAt': int(time.time()), 'sourceUpdatedAt': state.get('savedAt'),
             'scope': 'cached-directories-only', 'items': sorted(rows.values(), key=lambda row: row['path'])}

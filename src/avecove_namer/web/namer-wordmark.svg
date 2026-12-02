@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 64">
+  <title>Namer · AveCove</title>
+  <rect width="208" height="64" rx="15" fill="#142525"/>
+  <path d="M13 23V13h10m18 0h10v10m0 18v10H41m-18 0H13V41" fill="none" stroke="#A6E7CF" stroke-width="4" stroke-linecap="square"/>
+  <path d="M24 43V21l16 22V21" fill="none" stroke="#F1FAF7" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M70 44V20l17 24V20m18 24 8-24 8 24m-13-7h10m11 7V20l10 14 10-14v24m12-24h14m-14 0v24h14m-14-12h11m14 12V20h7c9 0 9 13 0 13h-7m7 0 7 11" fill="none" stroke="#F1FAF7" stroke-width="3.7" stroke-linecap="square" stroke-linejoin="round"/>
+</svg>

@@ -378,7 +378,84 @@ class App:
 
     def home_dashboard(self) -> dict[str, Any]:
         from .dashboard import dashboard
-        return dashboard(LITEPAN_CHANGES_FILE, self.series_shelf.path)
+        return dashboard(LITEPAN_CHANGES_FILE, self.series_shelf.path, self._movie_favorites_path())
+
+    def _movie_favorites_path(self) -> Path:
+        return self.series_shelf.path.with_name('movie-favorites.json')
+
+    def movie_favorites(self, payload=None):
+        from .dashboard import _path_art
+        from .directory_index import write_private_json
+        path = self._movie_favorites_path()
+        with self._namer_completed_lock:
+            try:
+                rows = json.loads(path.read_text(encoding='utf-8'))
+            except FileNotFoundError:
+                rows = {}
+            if payload is not None:
+                ident = str(payload.get('id') or '')
+                if not re.fullmatch(r'[1-9][0-9]{0,8}', ident) or type(payload.get('enabled')) is not bool:
+                    raise ValueError('无效的电影收藏请求')
+                if payload['enabled']:
+                    if len(rows) >= 1000 and ident not in rows:
+                        raise ValueError('电影收藏已满')
+                    old = rows.get(ident,{})
+                    rows[ident] = {'id':ident,'kind':'movie','favorite':True,'updatedAt':int(time.time()),
+                                   'title':str(payload.get('title') or old.get('title') or 'TMDb ' + ident)[:240],
+                                   'originalTitle':str(payload.get('originalTitle') or old.get('originalTitle') or '')[:240],
+                                   'year':str(payload.get('year') or old.get('year') or '')[:4],
+                                   'posterPath':_path_art(payload.get('posterPath') or old.get('posterPath'))}
+                else:
+                    rows.pop(ident,None)
+                write_private_json(path,rows)
+        return {'items':sorted(rows.values(),key=lambda row:-row['updatedAt'])}
+
+    def work_detail(self, query: dict[str, list[str]]) -> dict[str, Any]:
+        kind, ident = query.get('kind', [''])[0], query.get('id', [''])[0]
+        if kind not in {'tv','movie'} or not re.fullmatch(r'[1-9][0-9]{0,8}', ident):
+            raise ValueError('无效的 TMDb 作品编号')
+        work = self.tmdb().details(int(ident),kind,'zh-CN')
+        name = 'name' if kind == 'tv' else 'title'
+        return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
+                'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
+
+    def directory_rescan(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from .directory_index import publish_scope
+        path = str(payload.get('path') or '')
+        if path not in self.directory_scopes():
+            raise ValueError('请选择已配置的分类目录')
+        backend = self.openlist()
+        if not isinstance(backend, LitePanWebDAVBackend):
+            raise ValueError('在线目录重扫当前仅支持 LitePan')
+        started = time.time_ns()
+        try:
+            rows = backend.directory_snapshot(path)
+        except (BackendError, OSError, ValueError, TypeError, KeyError):
+            raise BackendError('LitePan 未能完整读取目录，旧索引已保留') from None
+        count = publish_scope(path, rows, started)
+        with self._cloud_cache_lock:
+            self._cloud_cache.pop(path,None)
+        return {'directoryCount':count, 'path':path}
+
+    @staticmethod
+    def directory_scopes() -> list[str]:
+        return sorted({root for paths in CLOUD_LIBRARY_ROOTS.values() for root in paths
+                       if len(PurePosixPath(root).parts) >= 4 and PurePosixPath(root).parts[1] in {'115','123','Baidu','GuangYa'}})
+
+    def confirm_indexed_resource(self, payload: dict[str, Any]) -> dict[str, Any]:
+        ident, kind, path = str(payload.get('id') or ''), payload.get('kind'), str(payload.get('path') or '')
+        if not re.fullmatch(r'[1-9][0-9]{0,8}', ident) or kind not in {'movie','tv'}:
+            raise ValueError('无效的作品')
+        candidates = self.library_search({'query':ident,'kind':kind,'index_only':True})
+        if not any(row['path'] == path for row in candidates['matches']):
+            raise ValueError('缓存路径已变更，请重新打开详情')
+        backend = self.openlist()
+        parent = str(PurePosixPath(path).parent)
+        try:
+            rows = backend.directory_snapshot(parent) if isinstance(backend, LitePanWebDAVBackend) else backend.list_directories(parent, refresh=True)
+        except (BackendError, OSError, ValueError, TypeError, KeyError):
+            raise BackendError('网盘暂不可核验，请稍后重试') from None
+        return {'exists':any(row.get('name') == PurePosixPath(path).name for row in rows)}
 
     def home_artwork(self, kind: str, ident: str) -> dict[str, Any]:
         from .dashboard import artwork
@@ -2059,6 +2136,7 @@ class App:
 
     def _run_batch_apply(self, job_id: str, plans: list[tuple[str, RenamePlan]]) -> None:
         completed = failed = 0
+        failed_paths: list[str] = []
         summaries: list[str] = []
         refresh_paths: list[str] = []
         for index, (plan_id, plan) in enumerate(plans, 1):
@@ -2099,6 +2177,7 @@ class App:
                 summaries.append(f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}")
             except Exception as exc:
                 self._update_rename_index(plan, applied, partial=True)
+                failed_paths.append(plan.root)
                 failed += 1
                 finished_count = self._jobs[job_id]['completed_operations'] - earlier_operations
                 summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {finished_count}/{len(plan.operations)} 项 · {exc}")
@@ -2114,6 +2193,7 @@ class App:
             self._jobs[job_id].update({
                 "status": "completed" if failed == 0 else "failed", "current": None,
                 "refresh_paths": refresh_paths, "finished_at": finished_at,
+                "failedPaths": failed_paths,
                 "refresh_job": refresh_job, "output": "\n".join(summaries),
             })
 
@@ -2449,6 +2529,15 @@ def handler_factory(app: App):
                 if path == '/api/home':
                     self.json_response(HTTPStatus.OK, app.home_dashboard())
                     return
+                if path == '/api/work/detail':
+                    self.json_response(HTTPStatus.OK, app.work_detail(parse_qs(urlparse(self.path).query)))
+                    return
+                if path == '/api/work/favorites':
+                    self.json_response(HTTPStatus.OK, app.movie_favorites())
+                    return
+                if path == '/api/library/scopes':
+                    self.json_response(HTTPStatus.OK, {'scopes':app.directory_scopes()})
+                    return
                 if path == '/api/home/artwork':
                     query = parse_qs(urlparse(self.path).query)
                     self.json_response(HTTPStatus.OK, app.home_artwork(query.get('kind', [''])[0], query.get('id', [''])[0]))
@@ -2519,6 +2608,9 @@ def handler_factory(app: App):
                     "/api/tmdb/summary": app.series_summary,
                     "/api/tmdb/artwork": app.start_artwork,
                     "/api/library/search": app.library_search,
+                    "/api/library/rescan": app.directory_rescan,
+                    "/api/library/verify": app.confirm_indexed_resource,
+                    "/api/work/favorites": app.movie_favorites,
                     "/api/automation": app.set_automation,
                     "/api/namer/plan": app.create_plan,
                     "/api/namer/plan/review": app.review_namer_plan,

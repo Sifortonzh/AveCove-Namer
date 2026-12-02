@@ -77,7 +77,7 @@ def _path_art(value):
     return value if isinstance(value, str) and IMAGE.fullmatch(value) else ''
 
 
-def dashboard(bridge_file, shelf_file):
+def dashboard(bridge_file, shelf_file, movie_file=None):
     from .webapp import media_tmdb_id
     source = _read(bridge_file)
     ack = _read(bridge_file.with_name('namer-change-ack.json'))
@@ -147,7 +147,13 @@ def dashboard(bridge_file, shelf_file):
     for row in activity[3:]:
         add_feature(row['kind'], row['tmdbId'], row['name'], '最近整理' if row.get('renamedAt') else '网盘更新', row=row)
     pending = [row for row in rows if row.get('pending')]
-    return {'featured': list(featured.values()), 'activity': activity, 'pending': len(pending),
+    movies = list(_read(movie_file).values()) if movie_file else []
+    favorites = [
+        {'kind': item.get('kind','tv'), 'id': str(item['id']), 'title': item.get('translatedTitle') or item.get('originalTitle') or item.get('title') or f"TMDb {item['id']}",
+         'originalTitle': item.get('originalTitle'), 'year': item.get('year'), 'poster': _path_art(item.get('posterPath'))}
+        for item in sorted((row for row in [*shelf.values(), *movies] if isinstance(row, dict) and row.get('id') and row.get('favorite')),
+                           key=lambda row: -row.get('updatedAt', 0))[:6]]
+    return {'featured': list(featured.values()), 'activity': activity, 'pending': len(pending), 'favorites': favorites,
             'pendingActivity': [status(row) for row in pending[:60]],
             'indexedAt': snapshot.get('generatedAt'), 'bridgeReady': bool(source), 'bridgeAt': source.get('updatedAt')}
 

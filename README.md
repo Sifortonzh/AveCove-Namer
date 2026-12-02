@@ -1,10 +1,17 @@
+<img src="src/avecove_namer/web/namer-wordmark.svg" alt="Namer" width="208">
+
 # AveCove Namer
 
-Reviewable cloud media naming, original-language TMDb metadata, and a personal series shelf.
+Find a film or series, keep it on your shelf, and review cloud renames before applying them.
 
-[简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
+[Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 0.8.0
+## Current release: 1.0.0
+
+- Cinema home: one cohesive feature at a time, pending work, personal favorites and the intake log.
+- Search and details: posters, title disambiguation, a shared details panel and persistent movie/series favorites. Returning from details leaves the search intact.
+- Resources: choose on the left and review on the right, or switch tabs on mobile. An indexed path must be verified before it can be queued from details.
+- Persistent index: existing local snapshots plus journaled changes; use **Resources → Reconcile cache** for one category. This reads direct children only, not video contents or the full drive.
 
 - The new cinema home combines recent library activity with shows you're watching. It uses TMDb imagery where available and keeps the Namer, TMDb and Favorite workflows separate from the featured cover.
 - Intake distinguishes LitePan discovery, confirmed Namer operations, exact directory-index matches and the Drivemby refresh acknowledgement. The latter does not prove that the player has identified a title. Pending works can be added to the existing rename queue without moving or renaming them.
@@ -77,9 +84,9 @@ Watch records persist on the configured server and are shared by browsers access
 - **Focused UI:** a prominent cross-drive batch queue; acquisition notifications and LitePan/Vesta updates live in a collapsed auxiliary panel. Mobile layout and dark/light scenes are included. Scout integration has been retired.
 - **Release visibility:** `/api/health` reports the software version, deployed Git revision, and active job count.
 
-OpenList and Emby compatibility code remains for older installations. The current web navigation has **Namer / TMDb / Favorite**, not an Emby refresh page. Naming does not automatically trigger Emby refreshes. Optional historical integrations must be configured separately.
+OpenList and Emby compatibility code remains for older installations. The current navigation is **Home / Resources / Search / Favorites**. Optional Drivemby and historical integrations must be configured separately.
 
-## Run and test
+## Quick start and tests
 
 Python 3.10+; Node.js 22 is used for UI contract tests, not as an application server.
 
@@ -91,7 +98,9 @@ avecove-namer --help
 avecove-namer-web --host 127.0.0.1 --port 8787
 ```
 
-Credentials are read from protected server-side files. Configure the `AVECOVE_*` environment variables in `webapp.Settings.from_env`; start from the service examples under `deploy/`. Do not commit runtime data, cloud roots, account passwords, API keys, or execution journals. Keep the app behind your existing HTTPS/access arrangement; the publisher does not add an authentication layer.
+## Configuration
+
+Credentials are read from protected server-side files. Set `AVECOVE_NAMER_BACKEND=litepan`, `AVECOVE_LITEPAN_ROOTS_FILE=/path/to/roots.json`, and `AVECOVE_TMDB_TOKEN_FILE=/path/to/tmdb.token` as applicable; see `webapp.Settings.from_env` and `deploy/` for the complete set. Do not commit runtime data, cloud roots, account passwords, API keys, or execution journals. Keep the app behind your existing HTTPS/access arrangement; the publisher does not add an authentication layer.
 
 ## Rename pacing
 

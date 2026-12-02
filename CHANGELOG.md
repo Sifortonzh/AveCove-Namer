@@ -1,5 +1,11 @@
 # Changelog / 更新记录
 
+## 1.0.0 — 2026-12-02
+
+- Reframe the home around the feature, pending work and recent favorites. Add new viewfinder branding, consistent navigation and a responsive processing workspace.
+- Share work details across home, search and the poster shelf. Add independent movie favorites without migrating existing series or watch data.
+- Add one-category read-only directory reconciliation with stable LitePan directory IDs when available, and validate indexed folders before reusing them.
+
 ## 0.8.0 — 2026-12-01
 
 - Add a cinematic home with responsive artwork, assisted navigation and a local-first intake activity feed. Record only actual Namer completions and Drivemby acknowledgements.

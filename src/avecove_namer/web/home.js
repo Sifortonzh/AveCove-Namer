@@ -1,6 +1,6 @@
 'use strict';
 
-globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) => {
+globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, queueItems, pendingCount}) => {
   const get = id => document.getElementById(id);
   const hero = get('cinema-hero');
   const art = get('cinema-art');
@@ -75,6 +75,43 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
       return child;
     }));
   }
+  function renderHomePanels() {
+    const next = get('home-next');
+    const selected = queueItems();
+    const selectedPaths = new Set(selected.map(row => row.path));
+    const pending = data?.pendingActivity || [];
+    const rows = [...selected.map(row => ({...row, chosen:true})), ...pending.filter(row => !selectedPaths.has(row.path))];
+    pendingCount(Number.isInteger(data?.pending) ? data.pending : null);
+    next.hidden = !rows.length;
+    get('home-next-list').replaceChildren(...rows.slice(0, 3).map(row => {
+      const article = element('article',null,'intake-row');
+      const info = element('div');
+      const state = element('span', row.partial ? '部分完成 · 待复核' : row.chosen ? '已选 · 待预览' : '待整理','intake-stage');
+      state.dataset.tone = 'warn';
+      const meta = element('div',null,'intake-stages');
+      meta.append(element('span',label(row.provider || row.path.split('/')[1]),'intake-provider'), state);
+      info.append(element('h3',row.name), meta);
+      const action = element('button',row.chosen ? '查看队列' : '加入改名队列','mini-button intake-queue');
+      action.type = 'button';
+      action.addEventListener('click', () => row.chosen ? openWorkbench() : enqueue(row));
+      article.append(info,action);
+      return article;
+    }));
+    const favorites = data?.favorites || [];
+    get('home-favorites').replaceChildren(...(favorites.length ? favorites.map(item => {
+      const button = element('button',null,'home-favorite');
+      button.type = 'button';
+      const frame = element('span', item.title.slice(0, 1),'cover-frame');
+      const url = imageURL(item.poster,'w342');
+      if (url) {
+        const img = element('img'); img.alt = ''; img.loading = 'lazy'; img.src = url;
+        img.onerror = () => img.remove(); frame.append(img);
+      }
+      button.append(frame,element('strong',item.title),element('small',item.year || '剧集'));
+      button.addEventListener('click', () => openTitle(item,button));
+      return button;
+    }) : [element('p',data ? '收藏的作品会出现在这里。' : '正在读取收藏…','intake-empty')]));
+  }
   function imageURL(path, size) {
     return /^\/[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/.test(path || '') ? `https://image.tmdb.org/t/p/${size}${path}` : '';
   }
@@ -105,6 +142,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
   function featureKey(item) { return `${item.kind}:${item.id}`; }
   function installSlide(item, metadata, background, logo) {
     activeSlide = item;
+    get('cinema-position').textContent = `${selection + 1} / ${slides.length}`;
     const heading = metadata.originalTitle || item.originalTitle || item.title || '作品';
     title.replaceChildren(element('span', heading, logo ? 'cinema-sr' : ''));
     if (logo) title.append(logo);
@@ -116,23 +154,18 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
     stageList.replaceChildren(...chips);
     stageList.hidden = chips.length === 0;
     featureAction.hidden = false;
-    featureAction.textContent = item.activity?.pending ? '加入改名队列' : '查看 TMDb';
-    const previous = [...art.children];
+    featureAction.textContent = '查看详情';
     if (background) {
-      art.append(background);
-      // Establish the zero-opacity frame before activating the decoded image.
-      void background.offsetWidth;
       background.classList.add('is-visible');
     }
-    if (!background || background.classList.contains('is-poster')) previous.forEach(image => image.classList.remove('is-visible'));
-    setTimeout(() => previous.forEach(image => image.remove()), 540);
+    // Swap the decoded artwork and its text in the same render; never leave an older work behind the new title.
+    art.replaceChildren(...(background ? [background] : []));
   }
   async function select(position) {
     if (!slides.length) return;
     const revision = ++renderRevision;
     selection = (position + slides.length) % slides.length;
     const item = slides[selection];
-    get('cinema-position').textContent = `${selection + 1} / ${slides.length}`;
     let metadata = item;
     if (!item.backdrop && !item.poster && !connection?.saveData) {
       const key = featureKey(item);
@@ -143,8 +176,8 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
     }
     if (revision !== renderRevision || !active) return;
     const bg = async () => {
-      const backdrop = await loadImage(metadata.backdrop, 'backdrop');
-      if (backdrop || revision !== renderRevision) return backdrop;
+      if (metadata.backdrop) return loadImage(metadata.backdrop, 'backdrop');
+      if (revision !== renderRevision) return null;
       const poster = await loadImage(metadata.poster, 'poster');
       poster?.classList.add('is-poster');
       return poster;
@@ -178,6 +211,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
       const newSelection = slides.findIndex(item => featureKey(item) === selectedKey);
       controlsState();
       renderRows();
+      renderHomePanels();
       source.textContent = value.bridgeReady ? `LitePan ${fmt(value.bridgeAt) || '已连接'}` : 'LitePan 暂无记录';
       if (!slides.length && activeSlide) {
         ++renderRevision;
@@ -197,8 +231,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
   }
   get('cinema-workbench').addEventListener('click', openWorkbench);
   featureAction.addEventListener('click', () => {
-    if (activeSlide?.activity?.pending) enqueue(activeSlide.activity);
-    else if (activeSlide) openTitle(activeSlide);
+    if (activeSlide) openTitle(activeSlide,featureAction);
   });
   get('cinema-prev').addEventListener('click', () => select(selection - 1));
   get('cinema-next').addEventListener('click', () => select(selection + 1));
@@ -238,6 +271,8 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label}) =
   }
   setInterval(() => { if (active && !document.hidden) reload(); }, 65000);
   return {
+    refresh: reload,
+    renderPanels: renderHomePanels,
     setActive(on) {
       if (active === on) return;
       active = on;

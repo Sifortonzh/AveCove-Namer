@@ -1,10 +1,16 @@
+<img src="src/avecove_namer/web/namer-wordmark.svg" alt="Namer" width="208">
+
 # AveCove Namer
 
 基于 LitePan 与 TMDb 的影视命名工作台：先预览、再确认，保留源语言特色。
 
-[English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
+[打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：0.8.0
+## 当前版本：1.0.0
+
+- 首页依次显示电影大屏、继续处理和最近收藏；桌面资源处理左右分区，手机使用两个标签。
+- 首页、影视检索和收藏共用作品详情。电影收藏单独持久化，原剧集收藏、观看进度和时间线不迁移。
+- 进入 **资源处理 → 校准缓存** 可只读重扫一个分类的直接子目录；读取失败不会覆盖旧缓存。详情中的缓存候选需先通过 LitePan 核对才能加入队列。
 
 - 新首页用 TMDb 横版剧照展示近期入库、整理和追看作品；大封面不挤占改名、TMDb 或 Favorite 的工作区。
 - 入库动态分别显示 LitePan 发现、Namer 整理、目录缓存命中和 Drivemby 刷新回执。回执不代表播放器已经识别；待整理作品可以加入原有队列，但不会直接执行改名。

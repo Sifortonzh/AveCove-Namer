@@ -137,7 +137,7 @@ class LitePanWebDAVBackend(StorageBackend):
         except (TimeoutError, urllib.error.URLError) as exc:
             raise BackendError(f"LitePan WebDAV unavailable: {exc}") from exc
 
-    def _api_list(self, path: str, refresh: bool = False) -> list[dict[str, object]]:
+    def _api_list(self, path: str, refresh: bool = False, *, strict: bool = False) -> list[dict[str, object]]:
         account_ids = {"115": 1, "123": 2, "GuangYa": 3, "Baidu": 4, "Quark": 5}
         parts = PurePosixPath(path).parts
         provider = parts[1] if len(parts) > 1 else ""
@@ -167,7 +167,16 @@ class LitePanWebDAVBackend(StorageBackend):
                 raise BackendError(f"LitePan listing unavailable for {path}: {exc}") from exc
             if not payload.get("success"):
                 raise BackendError(f"LitePan listing failed for {path}: {payload.get('message', '')}")
-            return (payload.get("data") or {}).get("items") or []
+            data = payload.get("data") or {}
+            items = data.get("items")
+            page = data.get("pagination") or {}
+            if strict and (not isinstance(items, list) or data.get("has_more") or data.get("hasMore")
+                           or data.get("next_page") or data.get("next_cursor")
+                           or (isinstance(page, dict) and (page.get("has_more") or page.get("hasMore") or page.get("next_page") or page.get("next_cursor")))
+                           or any(isinstance(total, int) and total > len(items)
+                                  for total in (data.get("total"),page.get("total") if isinstance(page,dict) else None))):
+                raise BackendError("LitePan 未返回完整目录，未更新缓存")
+            return items or []
 
         actual_parts = self._physical_parts(path)
         parent = "0"
@@ -217,6 +226,9 @@ class LitePanWebDAVBackend(StorageBackend):
     def list_directories(self, root: str, refresh: bool = False) -> list[dict[str, object]]:
         return sorted((item for item in self._list(root, refresh) if item["is_dir"]),
                       key=lambda item: (str(item["modified"]), str(item["name"]).casefold()), reverse=True)
+
+    def directory_snapshot(self, root: str) -> list[dict[str, object]]:
+        return [row for row in self._api_list(root, refresh=True, strict=True) if row['is_dir']]
 
     def scan(self, root: str, refresh: bool = False) -> list[Entry]:
         pending = [(root, refresh)]
