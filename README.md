@@ -6,7 +6,7 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.0.5
+## Current release: 1.0.6
 
 - Series title logos use a translucent glass plate without recoloring the artwork.
 

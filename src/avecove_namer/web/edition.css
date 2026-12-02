@@ -159,6 +159,7 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .library-match summary,.library-match code { overflow-wrap:anywhere; }
 .library-match summary { cursor:pointer; }
 .library-match code { display:block; margin:6px 0; color:var(--muted); }
+@media(max-width:360px) { .site-header { column-gap:8px; } .site-header .site-links .home-link { padding-inline:6px; } }
 @media(max-width:1150px) { #series-shelf-list.edition-shelf-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:900px) {
   :root { --mobile-nav-space:calc(60px + env(safe-area-inset-bottom)); --work-dock-space:62px; }

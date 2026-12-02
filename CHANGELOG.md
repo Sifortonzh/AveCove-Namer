@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 1.0.6 — 2026-12-02
+
+- Show Ryan's Base as the header link label without changing its destination.
+
 ## 1.0.5 — 2026-12-02
 
 - Make the series title logo plate translucent, with a reduced-transparency fallback.
