@@ -491,7 +491,16 @@ function editionCoverCard(item) {
     image.onerror = () => { image.remove(); if (backdrop) addCover(false); };frame.append(image);return true;
   };
   if (!addCover(true)) addCover(false);
-  const title = document.createElement('strong');title.className='cover-card-title';title.textContent=name;title.title=name;
+  const title = document.createElement('strong');title.className='cover-card-title';title.title=name;
+  const text = document.createElement('span');text.textContent=name;title.append(text);
+  const logoUrl = item.kind === 'tv' ? editionImage(item.logoPath,'w300') : '';
+  if (logoUrl) {
+    const logo = document.createElement('img');
+    logo.className='series-title-logo';logo.alt='';logo.loading='lazy';logo.decoding='async';
+    logo.onload = () => { title.classList.add('has-series-logo');text.className='sr-only'; };
+    logo.onerror = () => { logo.remove();title.classList.remove('has-series-logo');text.className=''; };
+    logo.src=logoUrl;title.append(logo);
+  }
   const meta = document.createElement('small');meta.textContent = [item.year,item.kind === 'movie' ? '电影' : '剧集'].filter(Boolean).join(' · ');
   open.append(frame,title,meta);
   const tools = document.createElement('div');tools.className='cover-card-tools';

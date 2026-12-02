@@ -32,7 +32,11 @@ details.preset-provider { display:block; }
 .preset-provider > summary { cursor:pointer; padding:8px 3px; }
 .preset-provider > summary strong { margin:0 7px 0 2px; }
 details.preset-provider[open] > summary { margin-bottom:6px; }
-.cinema-home .cinema-hero { min-height:0; height:clamp(360px,46svh,475px); }
+.cinema-home .cinema-hero { min-height:0; height:clamp(390px,58svh,650px); }
+@media (min-width:901px) {
+  .cinema-home .cinema-hero { margin-inline:calc(-1 * clamp(16px,3.4vw,50px)); }
+}
+.cinema-home .cinema-art img:not(.is-poster) { object-fit:contain; object-position:right center; }
 .cinema-home .cinema-content { padding-block:clamp(20px,4vw,44px); }
 .cinema-home .cinema-content h2 { font-size:clamp(31px,4.6vw,65px); }
 .cinema-content h2 > span:not(.cinema-sr) { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -85,6 +89,10 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .cover-banner .cover-poster { width:auto; height:calc(100% - 12px); max-width:100%; object-fit:contain; border-radius:5px; }
 .cover-card-title,.cover-card-open > small { margin-inline:11px; }
 .cover-card-title { margin-top:6px; }
+.cover-card-title .series-title-logo { position:absolute; opacity:0; width:min(100%,220px); height:30px; object-fit:contain; pointer-events:none; }
+.cover-card-title.has-series-logo { display:flex; align-items:center; min-height:38px; width:max-content; max-width:calc(100% - 22px);
+  padding:4px 8px; border-radius:6px; background:#142525; }
+.cover-card-title.has-series-logo .series-title-logo { position:static; opacity:1; width:auto; max-width:min(100%,220px); }
 .cover-card-open > small { color:var(--muted); }
 .cover-card-tools { display:flex; gap:6px; align-items:center; padding:7px 11px 10px; flex-wrap:wrap; }
 .cover-status { color:var(--muted); font-size:12px; flex:1; }
@@ -124,7 +132,7 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
   .cinema-home .cinema-content { padding:15px 13px 14px; }
   .cinema-home .has-slides .cinema-content { padding-bottom:76px; }
   .cinema-home .cinema-content h2 { font-size:clamp(28px,8vw,48px); }
-  .cinema-home .cinema-art img { object-position:68% 24%; }
+  .cinema-home .cinema-art img:not(.is-poster) { object-position:center top; }
   .home-next,.home-recent { margin-top:18px; }
   .home-next .intake-row { grid-template-columns:minmax(0,1fr) auto; }
   .home-next .intake-queue { padding:5px 6px; }

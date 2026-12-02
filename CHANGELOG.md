@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 1.0.3 — 2026-12-02
+
+- Widen the home feature, preserve the complete backdrop, and use the TMDb title logo on series cards with a text fallback.
+
 ## 1.0.2 — 2026-12-02
 
 - Use shared desktop top and mobile bottom navigation; keep batch selection and preview reachable in a single-column workflow.

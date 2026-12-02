@@ -6,7 +6,9 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.0.2
+## Current release: 1.0.3
+
+- The wider home feature fits the entire backdrop. Series cards use the existing TMDb title logo when it loads and keep the title text as a fallback.
 
 - Cinema home: one cohesive feature at a time, pending work, personal favorites and the intake log.
 - Search and details: posters, title disambiguation, a shared details panel and persistent movie/series favorites. Returning from details leaves the search intact.

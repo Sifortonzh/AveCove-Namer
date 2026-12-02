@@ -317,3 +317,12 @@ assert.equal(vm.runInContext('namerQueue.has("/123/00剧/01美/同名")',context
 assert.equal(element('#namer-queue-count').textContent,'已选 1 项');
 element('#namer-clear-queue').listeners.click();
 assert.equal(element('#namer-plan-queue').disabled,true);
+
+const logoCard = vm.runInContext('editionCoverCard({id:"1399",kind:"tv",originalTitle:"Game of Thrones",logoPath:"/title.png"})',context);
+const logoHeading = logoCard.children[0].children[1];
+assert.equal(logoHeading.children[0].textContent,'Game of Thrones','Readable title exists before the image loads');
+assert.match(logoHeading.children[1].src,/\/w300\/title\.png$/);
+logoHeading.children[1].onload();
+assert.equal(logoHeading.children[0].className,'sr-only','Loaded title logo replaces visible text, not its accessible name');
+const movieCard = vm.runInContext('editionCoverCard({id:"1",kind:"movie",title:"Film",logoPath:"/other.png"})',context);
+assert.equal(movieCard.children[0].children[1].children.length,1,'Movie cards do not adopt the series title logo');
