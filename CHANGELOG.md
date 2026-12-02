@@ -3,6 +3,7 @@
 ## 1.0.5 — 2026-12-02
 
 - Make the series title logo plate translucent, with a reduced-transparency fallback.
+- Join the viewfinder N to AMER in the wordmark and add the AveCove home link beside Banwugan.
 
 ## 1.0.4 — 2026-12-02
 

@@ -1,4 +1,4 @@
-<img src="src/avecove_namer/web/namer-wordmark.svg" alt="Namer" width="208">
+<img src="src/avecove_namer/web/namer-wordmark.svg" alt="Namer" width="176">
 
 # AveCove Namer
 
