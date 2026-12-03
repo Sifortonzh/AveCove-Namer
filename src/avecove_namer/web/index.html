@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="styles.css?v=0.7.24">
   <link rel="stylesheet" href="home.css?v=1.0.0">
   <link rel="stylesheet" href="edition.css?v=1.0.9">
+  <link rel="stylesheet" href="subtitle-groups.css?v=1">
 </head>
 <body>
   <div class="shell">
@@ -200,6 +201,7 @@
       <div class="detail-actions"><button class="primary" id="work-detail-save" type="button">收藏</button><button class="mini-button episode-icon" id="work-detail-episode" type="button" aria-label="查询单集" title="查询单集" hidden>🎬</button><a class="mini-button" id="work-detail-tmdb" target="_blank" rel="noopener noreferrer">TMDb</a></div>
       <p id="work-detail-feedback" role="status"></p>
       <div class="detail-actions" id="work-detail-track"></div>
+      <section class="work-detail-section subtitle-recommendations" id="work-detail-subtitle-groups" hidden></section>
       <section class="work-detail-section" aria-labelledby="work-detail-summary-title"><h3 id="work-detail-summary-title">简介</h3><p class="detail-summary" id="work-detail-overview" aria-live="polite"></p></section>
       <section class="work-detail-section" aria-labelledby="work-detail-resources-title"><h3 id="work-detail-resources-title">网盘资源</h3><div id="work-detail-resources" aria-live="polite"></div></section>
     </div>
@@ -255,6 +257,7 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="home.js?v=1.0.2" defer></script>
+  <script src="subtitle-groups.js?v=1" defer></script>
   <script src="app.js?v=1.0.9" defer></script>
 </body>
 </html>

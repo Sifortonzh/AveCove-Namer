@@ -1,0 +1,9 @@
+.subtitle-recommendations[hidden] { display:none; }
+.subtitle-team { margin:8px 0; }
+.subtitle-team summary { display:list-item; width:fit-content; max-width:100%; padding:7px 11px; cursor:pointer; border:1px solid;
+  border-radius:7px; font-size:13px; font-weight:650; }
+.subtitle-team-purple summary { color:#40215e; background:#efdefe; border-color:#b998d8; }
+.subtitle-team-teal summary { color:#104d42; background:#d4f4e8; border-color:#86bcab; }
+.subtitle-team p,.subtitle-team ul { margin:7px 0 0; }
+.subtitle-team ul { padding-inline-start:23px; font-size:13px; }
+.subtitle-team a { text-decoration:underline; text-underline-offset:3px; }

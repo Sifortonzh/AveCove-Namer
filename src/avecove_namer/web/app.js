@@ -627,6 +627,7 @@ function openEditionDetail(input, opener) {
   if (!detail.open) editionDetailScroll = globalThis.scrollY || 0;
   $('#work-detail-feedback').textContent = '';
   detail.dataset.id = id;
+  globalThis.AveCoveSubtitleGroups?.render($('#work-detail-subtitle-groups'),kind,id);
   $('#work-detail-title').textContent = item.title;
   const artwork = $('#work-detail-art');
   const setArtwork = (work) => {

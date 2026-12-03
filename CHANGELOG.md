@@ -3,6 +3,7 @@
 ## 1.0.1–1.0.9 — 2026-12-03
 
 - Polish collection and work details with wider and brighter backdrops, translucent title logos, dual watch progress, and a compact episode lookup icon.
+- Show curated subtitle-group recommendations and representative works for selected British and American series.
 - Restore the stacked processing layout and add local shelf search, mobile navigation, and independent TMDb and cloud lookup controls.
 - Refine the home feature and Ryan’s Base link, and add copyright and grouped release notes to the shared footer.
 
