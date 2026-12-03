@@ -6,7 +6,7 @@
 
 [打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：1.0.6
+## 当前版本：1.0.7
 
 - 剧集片名 Logo 底板采用半透明玻璃，不改变 Logo 原色。
 

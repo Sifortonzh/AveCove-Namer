@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 1.0.7 — 2026-12-03
+
+- Lighten the series-card artwork overlay while keeping a darker fade behind the controls.
+
 ## 1.0.6 — 2026-12-02
 
 - Show Ryan's Base as the header link label without changing its destination.

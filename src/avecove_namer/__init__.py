@@ -1,3 +1,3 @@
 """AveCove Namer: reviewable media naming with LitePan and TMDb."""
 
-__version__ = "1.0.6"
+__version__ = "1.0.7"

@@ -109,8 +109,8 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .series-cinema { position:relative; isolation:isolate; background:#161e27; color:#eef3f7; min-height:276px; }
 .series-cinema .cover-banner { position:absolute; inset:0; height:auto; z-index:-1; pointer-events:none; background:none; }
 .series-cinema .cover-banner::after { content:""; position:absolute; inset:0;
-  background:linear-gradient(90deg,rgb(15 21 30 / .78),rgb(15 21 30 / .17)),
-    linear-gradient(0deg,#161e27 0%,rgb(22 30 39 / .79) 31%,rgb(15 21 30 / .16) 78%); }
+  background:linear-gradient(90deg,rgb(15 21 30 / .65),rgb(15 21 30 / .09)),
+    linear-gradient(0deg,#161e27 0%,rgb(22 30 39 / .65) 27%,rgb(15 21 30 / .08) 74%); }
 .series-cinema .cover-banner .cover-backdrop { position:absolute; inset:0; object-fit:contain; object-position:center top; }
 .series-cinema .cover-banner .cover-poster { position:absolute; top:12px; right:12px; height:min(66%,230px); max-width:50%; }
 .series-cinema .cover-card-open { padding:12px 12px 0; color:inherit; gap:7px; }
