@@ -1,5 +1,9 @@
 # Changelog / 更新记录
 
+## 1.0.8 — 2026-12-03
+
+- Add a shared copyright footer with source, license, and TMDb links, plus expandable Chinese release notes.
+
 ## 1.0.7 — 2026-12-03
 
 - Lighten the series-card artwork overlay while keeping a darker fade behind the controls.

@@ -43,3 +43,28 @@ class ReleaseTests(unittest.TestCase):
     def test_package_version_is_consistent(self):
         root = Path(__file__).parents[1]
         self.assertIn(f'version = "{__version__}"', (root / 'pyproject.toml').read_text())
+        releases = json.loads((root / 'src/avecove_namer/web/releases.json').read_text())
+        self.assertEqual(releases[0]['version'], __version__)
+        self.assertIn(f"## {__version__} — {releases[0]['date']}", (root / 'CHANGELOG.md').read_text())
+
+    def test_footer_release_notes_on_primary_and_legacy_routes(self):
+        server = ThreadingHTTPServer(('127.0.0.1', 0), handler_factory(App.__new__(App)))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for path in ('/', '/media-tools/'):
+                with self.subTest(path=path):
+                    with urllib.request.urlopen(f'http://127.0.0.1:{server.server_port}{path}') as response:
+                        self.assertIn('charset=utf-8', response.headers['Content-Type'])
+                        html = response.read().decode()
+                    self.assertIn('<footer class="site-footer">', html)
+                    self.assertIn('© 2026 Sifortonzh', html)
+                    self.assertIn('<details class="release-notes">', html)
+                    self.assertIn(f'class="release-version">v{__version__}</span>', html)
+                    self.assertIn(f'<strong>v{__version__}</strong>', html)
+                    self.assertEqual(html.count('<time datetime='), 5)
+                    self.assertNotIn('<!--NAMER_RELEASE_ENTRIES-->', html)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()

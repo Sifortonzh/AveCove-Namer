@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from html import escape
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -28,6 +29,7 @@ import urllib.request
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from . import __version__
 from .backends import BackendError, LitePanWebDAVBackend, OpenListBackend
 from .shelf import SeriesShelf
 from .handoff import HandoffInbox
@@ -2474,8 +2476,20 @@ class App:
             return dict(self._jobs[job_id])
 
 
+def render_index(static_root: Path) -> bytes:
+    template = (static_root / "index.html").read_text(encoding="utf-8")
+    releases = json.loads((static_root / "releases.json").read_text(encoding="utf-8"))
+    entries = []
+    for release in releases[:5]:
+        version, date, summary = (escape(release[key]) for key in ("version", "date", "summary"))
+        entries.append(f'<li><strong>v{version}</strong><time datetime="{date}">{date}</time><p>{summary}</p></li>')
+    return (template.replace("<!--NAMER_VERSION-->", escape(__version__))
+            .replace("<!--NAMER_RELEASE_ENTRIES-->", "".join(entries))).encode("utf-8")
+
+
 def handler_factory(app: App):
     static_root = Path(__file__).with_name("web")
+    index_body = render_index(static_root)
 
     def routed_path(raw_path: str) -> str:
         path = urlparse(raw_path).path
@@ -2534,7 +2548,6 @@ def handler_factory(app: App):
             path = routed_path(self.path)
             try:
                 if path == "/api/health":
-                    from . import __version__
                     marker = Path(__file__).resolve().parents[2] / '.deployed-commit'
                     revision = marker.read_text().strip() if marker.is_file() else None
                     with app._jobs_lock:
@@ -2602,9 +2615,10 @@ def handler_factory(app: App):
                 target = (static_root / relative).resolve()
                 if static_root.resolve() not in target.parents or not target.is_file():
                     target = static_root / "index.html"
-                body = target.read_bytes()
+                body = index_body if target.name == "index.html" else target.read_bytes()
                 self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", mimetypes.guess_type(target.name)[0] or "application/octet-stream")
+                self.send_header("Content-Type", "text/html; charset=utf-8" if target.name == "index.html"
+                                 else mimetypes.guess_type(target.name)[0] or "application/octet-stream")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-cache" if target.name == "index.html" else "public, max-age=3600")
                 self.send_header("X-Content-Type-Options", "nosniff")

@@ -8,6 +8,21 @@ html[data-scene="night"] .primary { color:#0d2720; }
 .nav-item small { margin-left:auto; padding:2px 7px; border-radius:99px; color:var(--text); background:var(--surface-2); font-size:11px; }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .shell { display:block; }
+main { padding-bottom:28px; }
+.site-footer { padding:0 clamp(22px,5vw,72px) 22px; color:var(--muted); background:var(--bg); font-size:13px; }
+.site-footer-inner { width:min(100%,1560px); margin-inline:auto; border-top:1px solid var(--line); }
+.release-notes { border-bottom:1px solid var(--line-soft); }
+.release-notes > summary { cursor:pointer; padding:11px 3px; color:var(--text); font-weight:650; }
+.release-version { margin-inline-start:5px; color:var(--muted); font-size:12px; font-weight:500; }
+.release-entries { margin:0 0 9px; padding:0; list-style:none; }
+.release-entries li { display:grid; grid-template-columns:max-content 1fr; gap:2px 12px; padding:8px 3px; }
+.release-entries li + li { border-top:1px solid var(--line-soft); }
+.release-entries strong { color:var(--text); }
+.release-entries time { text-align:end; font-variant-numeric:tabular-nums; }
+.release-entries p { grid-column:1 / -1; margin:0; line-height:1.5; overflow-wrap:anywhere; }
+.footer-meta,.footer-links { display:flex; align-items:center; flex-wrap:wrap; gap:2px 16px; }
+.footer-meta { justify-content:space-between; padding-top:8px; }
+.site-footer a { display:inline-flex; align-items:center; min-height:36px; color:inherit; text-decoration:underline; text-underline-offset:3px; }
 .site-header { display:grid; grid-template-columns:minmax(140px,1fr) auto minmax(110px,1fr); align-items:center; gap:12px;
   padding:12px clamp(15px,4vw,56px); border-bottom:1px solid var(--line); background:var(--sidebar); }
 .site-header .brand { padding:0; width:max-content; max-width:100%; }
@@ -178,8 +193,8 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
   .primary-nav .nav-item { min-height:46px; height:100%; flex-direction:column; gap:1px; margin:0; font-size:11px; padding:2px; }
   .primary-nav .nav-item small { top:1px; right:2px; }
   .primary-nav .nav-item.active { box-shadow:inset 0 2px var(--accent); }
-  main { padding-bottom:calc(var(--mobile-nav-space) + 18px); }
-  html[data-view="namer"] main { padding-bottom:calc(var(--mobile-nav-space) + var(--work-dock-space) + 18px); }
+  .site-footer { padding-bottom:calc(var(--mobile-nav-space) + 18px); }
+  html[data-view="namer"] .site-footer { padding-bottom:calc(var(--mobile-nav-space) + var(--work-dock-space) + 18px); }
   .preview-dock { position:fixed; inset:auto 0 calc(var(--mobile-nav-space) + var(--keyboard-offset,0px)); height:var(--work-dock-space);
     box-sizing:border-box; border-radius:0; padding-inline:max(12px,env(safe-area-inset-left)); }
   #view-namer { animation:none; }
