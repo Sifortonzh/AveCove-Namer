@@ -45,7 +45,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(f'version = "{__version__}"', (root / 'pyproject.toml').read_text())
         releases = json.loads((root / 'src/avecove_namer/web/releases.json').read_text())
         self.assertEqual(releases[0]['version'], __version__)
-        self.assertIn(f"## {__version__} — {releases[0]['date']}", (root / 'CHANGELOG.md').read_text())
+        start = releases[0].get('fromVersion')
+        label = f'{start}–{__version__}' if start else __version__
+        self.assertIn(f"## {label} — {releases[0]['date']}", (root / 'CHANGELOG.md').read_text())
 
     def test_footer_release_notes_on_primary_and_legacy_routes(self):
         server = ThreadingHTTPServer(('127.0.0.1', 0), handler_factory(App.__new__(App)))
@@ -61,8 +63,9 @@ class ReleaseTests(unittest.TestCase):
                     self.assertIn('© 2026 Sifortonzh', html)
                     self.assertIn('<details class="release-notes">', html)
                     self.assertIn(f'class="release-version">v{__version__}</span>', html)
-                    self.assertIn(f'<strong>v{__version__}</strong>', html)
-                    self.assertEqual(html.count('<time datetime='), 5)
+                    self.assertIn(f'<strong>v1.0.1–v{__version__}</strong>', html)
+                    self.assertIn('<strong>v1.0.0</strong>', html)
+                    self.assertEqual(html.count('<time datetime='), 2)
                     self.assertNotIn('<!--NAMER_RELEASE_ENTRIES-->', html)
         finally:
             server.shutdown()

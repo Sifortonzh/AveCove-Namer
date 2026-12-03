@@ -628,6 +628,20 @@ function openEditionDetail(input, opener) {
   $('#work-detail-feedback').textContent = '';
   detail.dataset.id = id;
   $('#work-detail-title').textContent = item.title;
+  const artwork = $('#work-detail-art');
+  const setArtwork = (work) => {
+    const backdrop = editionImage(work.backdropPath || work.backdrop_path || work.backdrop,'w780');
+    const poster = editionImage(work.posterPath || work.poster_path || work.poster,'w342');
+    const load = (url, isPoster) => {
+      artwork.hidden = !url;
+      artwork.dataset.poster = String(isPoster);
+      if (!url) { artwork.removeAttribute('src'); return; }
+      artwork.onerror = () => { if (revision === editionDetailRevision) load(isPoster ? '' : poster,true); };
+      if (artwork.getAttribute('src') !== url) artwork.src = url;
+    };
+    load(backdrop || poster,!backdrop);
+  };
+  setArtwork(item);
   const setMeta = (year, original) => { $('#work-detail-meta').textContent = [kind === 'tv' ? '剧集' : '电影',year,original && original !== $('#work-detail-title').textContent ? original : ''].filter(Boolean).join(' · '); };
   setMeta(item.year,item.originalTitle || item.original_title);
   const overview = $('#work-detail-overview');
@@ -652,6 +666,7 @@ function openEditionDetail(input, opener) {
     if (revision !== editionDetailRevision || !detail.open) return;
     Object.assign(item, Object.fromEntries(Object.entries(work).filter(([,value]) => value != null && value !== '')));
     $('#work-detail-title').textContent = work.title || item.title;
+    setArtwork(item);
     setMeta(work.year || item.year,work.originalTitle || item.originalTitle || item.original_title);
     overview.textContent = work.overview || item.overview || '暂无简介';
   }).catch(() => { if (revision === editionDetailRevision && detail.open) overview.textContent = item.overview || '简介暂不可用'; });
@@ -838,7 +853,7 @@ function renderSearch(results, kind) {
   target.className = 'result-space search-list';
   target.innerHTML = results.map(item => `<article class="search-item">
     <div class="search-identity"><span class="cover-frame search-cover" aria-hidden="true">◈${editionImage(item.poster_path) ? `<img alt="" src="${editionImage(item.poster_path)}" loading="lazy">` : ''}</span><div><h3><button type="button" class="search-detail">${escapeHtml(item.title || item.original_title || '未命名')}</button></h3><p>${(item.kind || kind) === 'movie' ? '电影' : '剧集'}${item.original_title && item.original_title !== item.title ? ` · ${escapeHtml(item.original_title)}` : ''}${item.year ? ` · ${item.year}` : ''} · <span class="id-tag">TMDb ${item.id}</span></p>${item.recommended_name ? `<div class="copy-name"><code>${escapeHtml(item.recommended_name)}</code></div>` : ''}</div></div>
-    <div class="actions"><button class="mini-button copy-title-button" data-title="${escapeHtml(item.original_title || item.title || '')}">复制源片名</button><button class="mini-button copy-folder-button" data-name="${escapeHtml(item.recommended_name || '')}">复制源语言目录名</button><button class="mini-button copy-id-button" data-id="${item.id}">复制 TMDb 号</button>${(item.kind || kind) === 'tv' ? `<button class="mini-button episode-button" data-id="${item.id}" data-title="${escapeHtml(item.title || item.original_title || '')}">🎬 查询单集</button><button class="mini-button source-button" data-id="${item.id}">🖼 源数据与图片</button>` : ''}</div>
+    <div class="actions"><button class="mini-button copy-title-button" data-title="${escapeHtml(item.original_title || item.title || '')}">复制源片名</button><button class="mini-button copy-folder-button" data-name="${escapeHtml(item.recommended_name || '')}">复制源语言目录名</button><button class="mini-button copy-id-button" data-id="${item.id}">复制 TMDb 号</button>${(item.kind || kind) === 'tv' ? `<button class="mini-button episode-button episode-icon" title="查询单集" aria-label="查询单集" data-id="${item.id}" data-title="${escapeHtml(item.title || item.original_title || '')}">🎬</button><button class="mini-button source-button" data-id="${item.id}">🖼 源数据与图片</button>` : ''}</div>
   </article>`).join('');
   target.querySelectorAll('.search-item').forEach((card, index) => {
     const work = results[index];
@@ -1042,7 +1057,7 @@ function renderSourceWorkspace(data) {
   const target = $('#tmdb-result');
   target.className = 'result-space result-card';
   const scope = data.season === null ? '全剧概览' : `Season ${String(data.season).padStart(2,'0')} · ${data.episodes.length} 集`;
-  target.innerHTML = `<div class="result-toolbar"><div><strong>${escapeHtml(data.original_name)}</strong><div class="meta">${escapeHtml(data.title)} · ${escapeHtml(data.year)} · ${escapeHtml(data.original_language)} · TMDb ${data.tmdb_id}</div></div></div><div class="source-name-bar"><code>${escapeHtml(data.recommended_name)}</code></div><div class="actions source-workspace-actions"><button class="mini-button" data-source-copy="title">复制源剧名</button><button class="mini-button" data-source-copy="folder">复制目录名</button><button class="mini-button" id="workspace-episode">🎬 查询单集</button><button class="mini-button" id="copy-json">复制当前源数据</button><button class="mini-button" id="download-json">下载源数据</button><button class="mini-button" id="source-all">读取全剧源数据</button></div><h3>${escapeHtml(scope)}</h3>${data.season === null ? `<p class="episode-overview">${escapeHtml(data.overview || '暂无简介')}</p><p class="meta">季数与每季集数见上方概览。在图片栏选择一季，源数据与图片一起切换。</p>` : `<h4>${escapeHtml(data.season_name || '')}</h4><div class="source-episode-list">${data.episodes.map(ep => `<details class="source-episode"><summary><b>E${String(ep.episode).padStart(2,'0')}</b> ${escapeHtml(ep.name || '暂无标题')}</summary><p class="episode-overview">${escapeHtml(ep.overview || '暂无源语言简介')}</p><div class="actions"><button class="mini-button workspace-copy" data-copy="${escapeHtml(ep.name)}">复制单集名</button><button class="mini-button workspace-copy" data-copy="${escapeHtml(ep.overview)}">复制源简介</button><button class="mini-button workspace-episode" data-episode="${ep.episode}">查看中文详情</button></div></details>`).join('') || '<p class="meta">该季暂无单集数据。</p>'}</div>`}`;
+  target.innerHTML = `<div class="result-toolbar"><div><strong>${escapeHtml(data.original_name)}</strong><div class="meta">${escapeHtml(data.title)} · ${escapeHtml(data.year)} · ${escapeHtml(data.original_language)} · TMDb ${data.tmdb_id}</div></div></div><div class="source-name-bar"><code>${escapeHtml(data.recommended_name)}</code></div><div class="actions source-workspace-actions"><button class="mini-button" data-source-copy="title">复制源剧名</button><button class="mini-button" data-source-copy="folder">复制目录名</button><button class="mini-button episode-icon" id="workspace-episode" title="查询单集" aria-label="查询单集">🎬</button><button class="mini-button" id="copy-json">复制当前源数据</button><button class="mini-button" id="download-json">下载源数据</button><button class="mini-button" id="source-all">读取全剧源数据</button></div><h3>${escapeHtml(scope)}</h3>${data.season === null ? `<p class="episode-overview">${escapeHtml(data.overview || '暂无简介')}</p><p class="meta">季数与每季集数见上方概览。在图片栏选择一季，源数据与图片一起切换。</p>` : `<h4>${escapeHtml(data.season_name || '')}</h4><div class="source-episode-list">${data.episodes.map(ep => `<details class="source-episode"><summary><b>E${String(ep.episode).padStart(2,'0')}</b> ${escapeHtml(ep.name || '暂无标题')}</summary><p class="episode-overview">${escapeHtml(ep.overview || '暂无源语言简介')}</p><div class="actions"><button class="mini-button workspace-copy" data-copy="${escapeHtml(ep.name)}">复制单集名</button><button class="mini-button workspace-copy" data-copy="${escapeHtml(ep.overview)}">复制源简介</button><button class="mini-button workspace-episode" data-episode="${ep.episode}">查看中文详情</button></div></details>`).join('') || '<p class="meta">该季暂无单集数据。</p>'}</div>`}`;
   $('[data-source-copy="title"]').addEventListener('click', async () => { await navigator.clipboard.writeText(data.original_name); toast('源剧名已复制'); });
   target.querySelector('.source-name-bar').insertAdjacentHTML('beforebegin', seriesInfoMarkup(data));
   target.querySelector('.source-workspace-actions').append(shelfActions(data.tmdb_id, data.original_name || data.title));
@@ -1099,7 +1114,8 @@ async function loadAllSource(id) {
       <div class="season-groups">${Object.entries(seasons).sort((a,b) => Number(a[0]) - Number(b[0])).map(([season, episodes], index) => `<details class="season-group" ${index === 0 ? 'open' : ''}><summary><span>Season ${String(season).padStart(2,'0')}</span><small>${episodes.length} 集</small></summary><div class="table-wrap"><table><thead><tr><th>集</th><th>源语言标题</th><th>源语言简介</th></tr></thead><tbody>${episodes.map(ep => `<tr><td class="num">E${String(ep.episode).padStart(2,'0')}</td><td><div class="episode-copy"><span>${escapeHtml(ep.name) || '—'}</span><button class="mini-button copy-episode-name" data-copy="${escapeHtml(ep.name)}">复制单集名</button></div></td><td class="overview"><div class="episode-copy"><span>${escapeHtml(ep.overview) || '—'}</span><button class="mini-button copy-episode-overview" data-copy="${escapeHtml(ep.overview)}">复制简介</button></div></td></tr>`).join('')}</tbody></table></div></details>`).join('')}</div>`;
     target.querySelector('.source-name-bar').insertAdjacentHTML('beforebegin', seriesInfoMarkup(data));
     const episodeButton = document.createElement('button');
-    episodeButton.type = 'button'; episodeButton.className = 'mini-button'; episodeButton.textContent = '🎬 查询单集';
+    episodeButton.type = 'button'; episodeButton.className = 'mini-button episode-icon'; episodeButton.textContent = '🎬';
+    episodeButton.title = '查询单集'; episodeButton.setAttribute('aria-label', '查询单集');
     episodeButton.addEventListener('click', () => openEpisodeDialog(String(data.tmdb_id), data.title || data.original_name));
     target.querySelector('.actions').prepend(episodeButton);
     $('#copy-tmdb-id').addEventListener('click', async () => { await navigator.clipboard.writeText(String(data.tmdb_id)); toast('TMDb ID 已复制'); });

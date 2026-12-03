@@ -2482,7 +2482,8 @@ def render_index(static_root: Path) -> bytes:
     entries = []
     for release in releases[:5]:
         version, date, summary = (escape(release[key]) for key in ("version", "date", "summary"))
-        entries.append(f'<li><strong>v{version}</strong><time datetime="{date}">{date}</time><p>{summary}</p></li>')
+        label = f'v{escape(release["fromVersion"])}–v{version}' if release.get("fromVersion") else f'v{version}'
+        entries.append(f'<li><strong>{label}</strong><time datetime="{date}">{date}</time><p>{summary}</p></li>')
     return (template.replace("<!--NAMER_VERSION-->", escape(__version__))
             .replace("<!--NAMER_RELEASE_ENTRIES-->", "".join(entries))).encode("utf-8")
 

@@ -15,7 +15,7 @@
   </script>
   <link rel="stylesheet" href="styles.css?v=0.7.24">
   <link rel="stylesheet" href="home.css?v=1.0.0">
-  <link rel="stylesheet" href="edition.css?v=1.0.8">
+  <link rel="stylesheet" href="edition.css?v=1.0.9">
 </head>
 <body>
   <div class="shell">
@@ -192,13 +192,16 @@
   </div>
   <dialog id="work-detail" class="detail-drawer" aria-labelledby="work-detail-title">
     <div class="detail-body">
-      <div class="result-toolbar detail-head"><button id="work-detail-close" class="mini-button" type="button" aria-label="关闭作品详情">✕ 关闭</button></div>
-      <h2 id="work-detail-title"></h2><p class="meta" id="work-detail-meta"></p>
-      <p class="detail-summary" id="work-detail-overview" aria-live="polite"></p>
-      <div class="detail-actions"><button class="primary" id="work-detail-save" type="button">收藏</button><button class="mini-button" id="work-detail-episode" type="button" hidden>查单集</button><a class="mini-button" id="work-detail-tmdb" target="_blank" rel="noopener noreferrer">TMDb</a></div>
+      <div class="work-detail-hero">
+        <img id="work-detail-art" alt="" decoding="async" hidden>
+        <div class="result-toolbar detail-head"><button id="work-detail-close" class="mini-button" type="button" aria-label="关闭作品详情" title="关闭作品详情">✕</button></div>
+        <div class="work-detail-heading"><h2 id="work-detail-title"></h2><p id="work-detail-meta"></p></div>
+      </div>
+      <div class="detail-actions"><button class="primary" id="work-detail-save" type="button">收藏</button><button class="mini-button episode-icon" id="work-detail-episode" type="button" aria-label="查询单集" title="查询单集" hidden>🎬</button><a class="mini-button" id="work-detail-tmdb" target="_blank" rel="noopener noreferrer">TMDb</a></div>
       <p id="work-detail-feedback" role="status"></p>
       <div class="detail-actions" id="work-detail-track"></div>
-      <section aria-label="可用网盘资源"><div id="work-detail-resources" aria-live="polite"></div></section>
+      <section class="work-detail-section" aria-labelledby="work-detail-summary-title"><h3 id="work-detail-summary-title">简介</h3><p class="detail-summary" id="work-detail-overview" aria-live="polite"></p></section>
+      <section class="work-detail-section" aria-labelledby="work-detail-resources-title"><h3 id="work-detail-resources-title">网盘资源</h3><div id="work-detail-resources" aria-live="polite"></div></section>
     </div>
   </dialog>
   <dialog id="scope-rescan" class="episode-dialog" aria-labelledby="scope-rescan-title">
@@ -252,6 +255,6 @@
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="home.js?v=1.0.2" defer></script>
-  <script src="app.js?v=1.0.4" defer></script>
+  <script src="app.js?v=1.0.9" defer></script>
 </body>
 </html>

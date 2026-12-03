@@ -1,40 +1,10 @@
 # Changelog / 更新记录
 
-## 1.0.8 — 2026-12-03
+## 1.0.1–1.0.9 — 2026-12-03
 
-- Add a shared copyright footer with source, license, and TMDb links, plus expandable Chinese release notes.
-
-## 1.0.7 — 2026-12-03
-
-- Lighten the series-card artwork overlay while keeping a darker fade behind the controls.
-
-## 1.0.6 — 2026-12-02
-
-- Show Ryan's Base as the header link label without changing its destination.
-- Shorten the watched filter label and share the translucent title-logo plate with the watch timeline.
-
-## 1.0.5 — 2026-12-02
-
-- Make the series title logo plate translucent, with a reduced-transparency fallback.
-- Join the viewfinder N to AMER in the wordmark and add the AveCove home link beside Banwugan.
-
-## 1.0.4 — 2026-12-02
-
-- Put a search toggle beside the collection refresh control. Expand series cards into wider backdrop cards with always-visible icon actions and side/bottom progress.
-
-## 1.0.3 — 2026-12-02
-
-- Widen the home feature, preserve the complete backdrop, and use the TMDb title logo on series cards with a text fallback.
-
-## 1.0.2 — 2026-12-02
-
-- Use shared desktop top and mobile bottom navigation; keep batch selection and preview reachable in a single-column workflow.
-- Show wide, low-banner cards in My Library, and make the TMDb and cloud lookup controls independent.
-- Keep the home hero and first pending slot stable during initial loading; simplify supporting copy.
-
-## 1.0.1 — 2026-12-02
-
-- Restore stacked resource processing and add local title/ID search to My Series without changing its cards.
+- Polish collection and work details with wider and brighter backdrops, translucent title logos, dual watch progress, and a compact episode lookup icon.
+- Restore the stacked processing layout and add local shelf search, mobile navigation, and independent TMDb and cloud lookup controls.
+- Refine the home feature and Ryan’s Base link, and add copyright and grouped release notes to the shared footer.
 
 ## 1.0.0 — 2026-12-02
 
