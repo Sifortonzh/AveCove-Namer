@@ -54,6 +54,30 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(result['activity'], [])
             self.assertFalse(result['bridgeReady'])
 
+    def test_only_newer_complete_parent_listing_hides_missing_work_and_retains_proof(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            bridge, shelf = base/'bridge.json', base/'shelf.json'
+            root = '/115/00剧/01美'
+            active, removed, future, elsewhere = [root + '/' + t for t in ('Active {tmdb=1}', 'Removed', 'New', 'Other')]
+            elsewhere = elsewhere.replace('/115/', '/123/')
+            bridge.write_text(json.dumps({'events': {
+                str(i): {'path': path, 'detectedAt': at, 'signature': str(i)}
+                for i, (path, at) in enumerate(((active, 10), (removed, 15), (future, 45), (elsewhere, 10)))
+            }}))
+            primary = {'version': 1, 'generatedAt': 60, 'items': [directory_index._record(active)]}
+            with patch.object(directory_index, 'INDEX_PATH', base/'index.json'), \
+                 patch.object(directory_index, 'read_zh_titles', return_value={'tv:1': {'title': '仍在库'}}):
+                directory_index._publish_base(primary)
+                self.assertEqual(dashboard.dashboard(bridge,shelf)['pending'], 4)
+                directory_index.publish_scope(root,[{'name':'Active {tmdb=1}'}],30*10**9)
+                for _ in range(2):
+                    result = dashboard.dashboard(bridge,shelf)
+                    self.assertEqual({row['path'] for row in result['activity']}, {active, future, elsewhere})
+                    self.assertEqual(result['pending'], 3)
+                    self.assertEqual(next(row for row in result['activity'] if row['path']==active)['chineseName'], '仍在库')
+                    directory_index._publish_base(primary)
+
     def test_artwork_uses_only_original_language_logo_and_poster_and_caches(self):
         details = {'original_name':'Example','original_language':'ko','first_air_date':'2026-12-01',
                    'backdrop_path':'/actual.jpg', 'images':{

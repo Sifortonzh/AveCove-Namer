@@ -127,7 +127,7 @@ def _merge(items, batches):
     return sorted(rows.values(), key=lambda row: row['path'])
 
 
-def read_index():
+def read_index(*, include_scope_evidence=False):
     if not INDEX_PATH.is_file():
         raise FileNotFoundError(INDEX_PATH)
     with _index_lock(shared=True):
@@ -135,9 +135,20 @@ def read_index():
         if index.get('version') != 1 or not isinstance(index.get('items'), list):
             raise ValueError('Invalid directory index')
         scopes = _scopes()
+        retained = index.pop('scopeEvidence', {})
+        if include_scope_evidence:
+            index['scopeEvidence'] = {
+                root: (value['capturedAt'] // 1000000000, set(value['paths']))
+                for root, value in retained.items()
+            }
         if scopes:
             index['items'] = _with_scopes(index['items'], scopes)
             index['scopedAt'] = max(value['capturedAt'] for value in scopes.values()) // 1000000000
+            if include_scope_evidence:
+                index['scopeEvidence'].update({
+                    root: (value['capturedAt'] // 1000000000, {row['path'] for row in value['items']})
+                    for root, value in scopes.items()
+                })
         try:
             changes = _read_changes()
         except (OSError, ValueError, AttributeError):
@@ -183,14 +194,19 @@ def _publish_base(result):
     with _index_lock():
         changes = _read_changes()
         scopes = _scopes()
+        try:
+            retained = json.loads(INDEX_PATH.read_text(encoding='utf-8')).get('scopeEvidence', {})
+        except (OSError, ValueError, AttributeError):
+            retained = {}
         for root, value in list(scopes.items()):
             direct = {row['path'] for row in result['items'] if str(PurePosixPath(row['path']).parent) == root}
             captured = {row['path'] for row in value['items']}
             if direct == captured and captured:
+                retained[root] = {'capturedAt': value['capturedAt'], 'paths': sorted(captured)}
                 del scopes[root]
         scoped = _with_scopes(result['items'], scopes)
         merged = _merge(scoped, changes['batches'])
-        write_private_json(INDEX_PATH, result)
+        write_private_json(INDEX_PATH, {**result, **({'scopeEvidence': retained} if retained else {})})
         if _scopes() != scopes:
             write_private_json(_scopes_path(), scopes)
         # Drop local records only once the daily snapshot independently agrees.

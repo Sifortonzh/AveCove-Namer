@@ -6,7 +6,7 @@
 
 [打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：1.0.9
+## 当前版本：1.0.10
 
 站内页脚展示[近期中文更新](src/avecove_namer/web/releases.json)：大更新单独记录，小更新用 `fromVersion` 和 `version` 合并为一条。
 

@@ -83,10 +83,12 @@ def dashboard(bridge_file, shelf_file, movie_file=None):
     ack = _read(bridge_file.with_name('namer-change-ack.json'))
     history = _read(_history_path()).get('items', [])
     try:
-        snapshot = index.read_index()
+        snapshot = index.read_index(include_scope_evidence=True)
     except (OSError, ValueError, AttributeError):
         snapshot = {}
     paths = {row['path'] for row in snapshot.get('items', [])}
+    scope_evidence = snapshot.get('scopeEvidence', {})
+    chinese = index.read_zh_titles()
     receipts = _read(RECEIPTS).get('outcomes', {})
     recent = {}
     renamed_by_path = {key: row for row in history for key in (row['path'], row['previousPath'])}
@@ -106,17 +108,30 @@ def dashboard(bridge_file, shelf_file, movie_file=None):
     for row in history:
         recent.setdefault(row['path'], {**row, 'pending': bool(row.get('partial'))})
 
-    rows = sorted(recent.values(), key=lambda row: (
-        -max(row.get('renamedAt', 0), row.get('detectedAt', 0)), row['path']))
+    def updated(row):
+        return max(row.get('renamedAt', 0), row.get('detectedAt', 0))
+
+    def available(row):
+        # Absence in the daily cache is not evidence: only a newer, successfully
+        # reconciled listing of the work's direct parent can hide that event.
+        parent = str(PurePosixPath(row['path']).parent)
+        observed, children = scope_evidence.get(parent, (0, ()))
+        return observed <= updated(row) or row['path'] in children
+
+    rows = sorted((row for row in recent.values() if available(row)),
+                  key=lambda row: (-updated(row), row['path']))
     def status(row):
-        at = max(row.get('renamedAt', 0), row.get('detectedAt', 0))
+        at = updated(row)
         work = PurePosixPath(row['path'])
         possible = [item for path in (work, *work.parents)
                     if (item := receipts.get(str(path))) and item.get('at', 0) >= at]
         latest = max(possible, key=lambda item: item['at'], default={})
         title, year = _title_and_year(row['name'])
+        ident = media_tmdb_id(row['name'])
+        alias = chinese.get(f"{row['kind']}:{ident}")
         return {**{key: value for key, value in row.items() if key != 'previousPath'},
-                'name': title, 'year': year, 'tmdbId': media_tmdb_id(row['name']),
+                'name': title, 'year': year, 'tmdbId': ident,
+                **({'chineseName': alias['title']} if isinstance(alias, dict) and alias.get('title') else {}),
                 'indexed': row['path'] in paths, 'notification': latest.get('status'), 'updatedAt': at}
 
     activity = [status(row) for row in rows[:65]]

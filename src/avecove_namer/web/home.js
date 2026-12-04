@@ -1,5 +1,11 @@
 'use strict';
 
+function matchIntake(row, query) {
+  const normalize = text => String(text ?? '').normalize('NFKC').toLocaleLowerCase();
+  const haystack = [row.name, row.chineseName, row.path, row.provider, row.tmdbId, row.year].map(normalize).join(' ');
+  return normalize(query).trim().split(/\s+/).every(word => haystack.includes(word));
+}
+
 globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, queueItems, pendingCount}) => {
   const get = id => document.getElementById(id);
   const hero = get('cinema-hero');
@@ -14,6 +20,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
   const pendingFilter = get('intake-pending');
   const allFilter = get('intake-all');
   const more = get('intake-more');
+  const search = get('intake-search');
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const connection = navigator.connection;
   const artwork = new Map();
@@ -52,10 +59,11 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
     allFilter.setAttribute('aria-pressed', String(!pendingOnly));
     pendingFilter.textContent = `待整理${data?.pending ? ' · ' + data.pending : ''}`;
     if (!data) return;
-    const rows = (pendingOnly ? data.pendingActivity : data.activity) || [];
+    const query = search?.value.trim() || '';
+    const rows = ((pendingOnly ? data.pendingActivity : data.activity) || []).filter(row => matchIntake(row,query));
     more.hidden = rows.length <= rowLimit;
     if (!rows.length) {
-      list.replaceChildren(element('p', pendingOnly ? '暂无待整理作品。' : '暂无入库动态。', 'intake-empty'));
+      list.replaceChildren(element('p', query ? '没有匹配的入库动态。' : pendingOnly ? '暂无待整理作品。' : '暂无入库动态。', 'intake-empty'));
       return;
     }
     list.replaceChildren(...rows.slice(0, rowLimit).map(row => {
@@ -248,6 +256,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
   pendingFilter.addEventListener('click', () => { pendingOnly = true; rowLimit = 12; renderRows(); });
   allFilter.addEventListener('click', () => { pendingOnly = false; rowLimit = 12; renderRows(); });
   more.addEventListener('click', () => { rowLimit += 12; renderRows(); });
+  search?.addEventListener('input', () => { rowLimit = 12; renderRows(); });
   hero.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') { hovered = true; schedule(); } });
   hero.addEventListener('pointerleave', () => { hovered = false; schedule(); });
   hero.addEventListener('focusin', schedule);

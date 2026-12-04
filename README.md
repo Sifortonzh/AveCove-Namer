@@ -6,7 +6,7 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.0.9
+## Current release: 1.0.10
 
 The app footer links to the full changelog and uses [the Chinese release notes](src/avecove_namer/web/releases.json). Group small releases under a shared range using `fromVersion` and `version`; give major updates a separate entry.
 

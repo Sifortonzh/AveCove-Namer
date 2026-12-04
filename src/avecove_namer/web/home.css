@@ -43,6 +43,7 @@
 .cinema-section-kicker { color:var(--muted); }
 .intake-head h2 { margin:3px 0 0; color:var(--text); font-size:clamp(24px, 3.2vw, 34px); letter-spacing:-.045em; }
 .intake-toolbar { margin:12px 0; flex-wrap:wrap; }
+.intake-toolbar .intake-search { flex:1 1 200px; min-width:0; max-width:100%; width:auto; font-size:14px; }
 .intake-filters { display:flex; gap:6px; flex-wrap:wrap; }
 .intake-filters button,.intake-refresh { min-height:40px; }
 .intake-filters button { border:1px solid var(--line); background:var(--surface); color:var(--muted); padding:6px 12px; border-radius:999px; font:inherit; font-size:12px; }

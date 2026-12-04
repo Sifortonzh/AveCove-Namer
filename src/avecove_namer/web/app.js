@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
-const titles = { home: 'AveCove Namer', tmdb: '影视检索', namer: '资源处理', shelf: '收藏' };
+const titles = { home: 'AveCove Namer', tmdb: '检索', namer: '网盘', shelf: '收藏' };
 let mediaKind = 'tv';
 let lastSourceData = null;
 let savedSeries = new Map();
