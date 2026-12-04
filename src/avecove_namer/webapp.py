@@ -267,6 +267,9 @@ class App:
         self._strm_check_results = {}
         self._strm_check_queue = {}
         self._strm_check_running = False
+        self._intake_lock = threading.Lock()
+        self._intake_queue = {}
+        self._intake_inflight = None
 
     def _strm_file_difference(self, cloud_path, local_titles):
         entries = self.openlist().scan(cloud_path, refresh=False)
@@ -382,6 +385,65 @@ class App:
         from .dashboard import dashboard
         return dashboard(LITEPAN_CHANGES_FILE, self.series_shelf.path, self._movie_favorites_path())
 
+    def search_intake_activity(self, payload):
+        from .dashboard import _read, availability_path, dashboard
+        query = str(payload.get('query') or '').strip()[:120]
+        wait_only = payload.get('pending') is True
+        result = dashboard(LITEPAN_CHANGES_FILE, self.series_shelf.path, self._movie_favorites_path(),
+                           activity_query=query, include_candidates=True)
+        paths = [row for row in result['activityCandidates'] if not wait_only or row['pending']]
+        with self._intake_lock:
+            proof = _read(availability_path())
+            now = int(time.time())
+            queued = {}
+            for row in paths[:65]:
+                path, at = row['path'], row['updatedAt']
+                state = proof.get(path,{})
+                if (path != self._intake_inflight and
+                        (state.get('attemptFor') != at or now - state.get('attemptedAt', 0) >= 900)):
+                    queued[path] = at
+                if len(queued) == (6 if query else 3):
+                    break
+            combined = {**queued, **self._intake_queue} if query else dict(self._intake_queue)
+            combined.update(queued)
+            self._intake_queue = dict(list(combined.items())[:18])
+        return {'rows': [row for row in result['filteredActivity'] if not wait_only or row['pending']][:100],
+                'queued': len(queued)}
+
+    def verify_next_activity(self):
+        from .activity import inspect_work
+        from .dashboard import _read, availability_path
+        from .directory_index import write_private_json
+        with self._jobs_lock:
+            if any(job.get('status') == 'running' and job.get('type') in {'namer_apply','namer_batch_apply'}
+                   for job in self._jobs.values()):
+                return
+        with self._intake_lock:
+            path = next(iter(self._intake_queue), None)
+            if not path:
+                return
+            at = self._intake_queue.pop(path)
+            self._intake_inflight = path
+        verdict = None
+        try:
+            backend = self.openlist()
+            if isinstance(backend, LitePanWebDAVBackend):
+                backend.timeout = min(backend.timeout, 4)
+                verdict = inspect_work(backend, path)
+        except (BackendError, OSError, ValueError, TypeError, KeyError):
+            pass  # Errors are not negative evidence.
+        finally:
+            with self._intake_lock:
+                self._intake_inflight = None
+                evidence_path = availability_path()
+                state = _read(evidence_path)
+                prior = state.get(path,{})
+                now = int(time.time())
+                state[path] = {**prior,'attemptedAt':now,'attemptFor':at,
+                               **({'status':verdict,'forEventAt':at} if verdict else {})}
+                recent = sorted(state, key=lambda key: -state[key].get('attemptedAt',0))[:600]
+                write_private_json(evidence_path,{key:state[key] for key in recent})
+
     def arrival_radar(self):
         direct = self.handoff_inbox.request()
         try:
@@ -432,7 +494,8 @@ class App:
     def run_arrival_worker(self, stop):
         while not stop.wait(10):
             try:
-                self.verify_next_arrival()
+                if not self.verify_next_arrival():
+                    self.verify_next_activity()
             except (OSError, sqlite3.Error, TypeError, ValueError, KeyError, AttributeError):
                 print('Namer arrival worker will retry local inbox', flush=True)
 
@@ -2703,6 +2766,7 @@ def handler_factory(app: App):
                 routes = {
                     "/api/namer/handoff/ack": app.handoff_inbox.request,
                     "/api/namer/arrivals/retry": app.retry_arrival,
+                    "/api/home/activity": app.search_intake_activity,
                     "/api/tmdb/shelf": app.series_shelf.request,
                     "/api/litepan/changes/ack": app.litepan_changes,
                     "/api/tmdb/search": app.search,

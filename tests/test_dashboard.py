@@ -78,6 +78,22 @@ class DashboardTests(unittest.TestCase):
                     self.assertEqual(next(row for row in result['activity'] if row['path']==active)['chineseName'], '仍在库')
                     directory_index._publish_base(primary)
 
+    def test_intake_search_hides_confirmed_empty_versions_but_not_new_events(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            bridge = base/'bridge.json'
+            path = '/115/00剧/01美/Example {tmdb=1}'
+            with patch.object(directory_index,'INDEX_PATH',base/'index.json'), \
+                 patch.object(directory_index,'read_zh_titles',return_value={'tv:1':{'title':'熟悉片名'}}):
+                dashboard.availability_path().write_text(json.dumps({path:{'status':'missing','forEventAt':10}}))
+                for time, count in [(10,0),(20,1)]:
+                    bridge.write_text(json.dumps({'events':{'1':{'path':path,'detectedAt':time,'signature':'sig'}}}))
+                    result = dashboard.dashboard(bridge,base/'shelf.json',
+                                                 activity_query='１１５ 熟悉',include_candidates=True)
+                    self.assertEqual(len(result['activityCandidates']),1)
+                    self.assertEqual(len(result['filteredActivity']),count)
+                    self.assertEqual(len(result['activity']),count)
+
     def test_artwork_uses_only_original_language_logo_and_poster_and_caches(self):
         details = {'original_name':'Example','original_language':'ko','first_air_date':'2026-12-01',
                    'backdrop_path':'/actual.jpg', 'images':{

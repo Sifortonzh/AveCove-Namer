@@ -6,7 +6,7 @@ function matchIntake(row, query) {
   return normalize(query).trim().split(/\s+/).every(word => haystack.includes(word));
 }
 
-globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, queueItems, pendingCount}) => {
+globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, pendingCount}) => {
   const get = id => document.getElementById(id);
   const hero = get('cinema-hero');
   const art = get('cinema-art');
@@ -21,6 +21,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
   const allFilter = get('intake-all');
   const more = get('intake-more');
   const search = get('intake-search');
+  const intake = get('intake-panel');
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const connection = navigator.connection;
   const artwork = new Map();
@@ -28,6 +29,7 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
   let active = false, inView = true, paused = false, hovered = false, pendingOnly = false;
   let request = null, timer;
   let rowLimit = 12;
+  let remote = null, intakeTimer, intakeRevision = 0, intakeBusy = false;
   const allowsRotation = () => !reduced?.matches && !connection?.saveData;
 
   function element(tag, text, className) {
@@ -58,9 +60,10 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
     pendingFilter.setAttribute('aria-pressed', String(pendingOnly));
     allFilter.setAttribute('aria-pressed', String(!pendingOnly));
     pendingFilter.textContent = `待整理${data?.pending ? ' · ' + data.pending : ''}`;
-    if (!data) return;
     const query = search?.value.trim() || '';
-    const rows = ((pendingOnly ? data.pendingActivity : data.activity) || []).filter(row => matchIntake(row,query));
+    if (!data && !remote) return;
+    const rows = remote?.query === query && remote?.pending === pendingOnly ? remote.rows
+      : ((pendingOnly ? data?.pendingActivity : data?.activity) || []).filter(row => matchIntake(row,query));
     more.hidden = rows.length <= rowLimit;
     if (!rows.length) {
       list.replaceChildren(element('p', query ? '没有匹配的入库动态。' : pendingOnly ? '暂无待整理作品。' : '暂无入库动态。', 'intake-empty'));
@@ -82,30 +85,31 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
       return child;
     }));
   }
+  async function checkActivity() {
+    if (!active || !intake?.open || document.hidden) return;
+    const query = search?.value.trim() || '', pending = pendingOnly;
+    const revision = ++intakeRevision;
+    intakeBusy = true;
+    try {
+      const next = await api('/api/home/activity', {query,pending});
+      if (revision !== intakeRevision || !intake.open) return;
+      if (remote?.query === query && remote?.pending === pending &&
+          JSON.stringify(remote.rows) === JSON.stringify(next.rows)) return;
+      remote = {query,pending,rows:next.rows};
+      renderRows();
+    } catch { /* Retain the visible local results if verification is unavailable. */ }
+    finally { if (revision === intakeRevision) intakeBusy = false; }
+  }
+  function changeActivityFilter() {
+    ++intakeRevision;
+    intakeBusy = false;
+    rowLimit = 12;
+    renderRows();
+    clearTimeout(intakeTimer);
+    intakeTimer = setTimeout(checkActivity,220);
+  }
   function renderHomePanels() {
-    const next = get('home-next');
-    const selected = queueItems();
-    const selectedPaths = new Set(selected.map(row => row.path));
-    const pending = data?.pendingActivity || [];
-    const rows = [...selected.map(row => ({...row, chosen:true})), ...pending.filter(row => !selectedPaths.has(row.path))];
     pendingCount(Number.isInteger(data?.pending) ? data.pending : null);
-    if (!data && !rows.length) return;
-    next.setAttribute('aria-busy','false');
-    next.hidden = !rows.length;
-    get('home-next-list').replaceChildren(...rows.slice(0, 3).map(row => {
-      const article = element('article',null,'intake-row');
-      const info = element('div');
-      const state = element('span', row.partial ? '部分完成 · 待复核' : row.chosen ? '已选 · 待预览' : '待整理','intake-stage');
-      state.dataset.tone = 'warn';
-      const meta = element('div',null,'intake-stages');
-      meta.append(element('span',label(row.provider || row.path.split('/')[1]),'intake-provider'), state);
-      info.append(element('h3',row.name), meta);
-      const action = element('button',row.chosen ? '查看队列' : '加入改名队列','mini-button intake-queue');
-      action.type = 'button';
-      action.addEventListener('click', () => row.chosen ? openWorkbench() : enqueue(row));
-      article.append(info,action);
-      return article;
-    }));
     const favorites = data?.favorites || [];
     get('home-favorites').replaceChildren(...(favorites.length ? favorites.map(item => {
       const button = element('button',null,'home-favorite');
@@ -236,11 +240,6 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
     }).catch(() => {
       if (!data) {
         list.replaceChildren(element('p', '入库记录暂不可用，请稍后刷新。','intake-empty'));
-        get('home-next').setAttribute('aria-busy','false');
-        const retry = element('button','重试读取待办','mini-button');
-        retry.type='button';retry.onclick=reload;
-        const empty = element('p','暂时无法读取待办。 ','intake-empty');empty.append(retry);
-        get('home-next-list').replaceChildren(empty);
       }
     }).finally(() => { list.setAttribute('aria-busy', 'false'); request = null; });
     return request;
@@ -252,11 +251,13 @@ globalThis.createNamerHome = ({api, openWorkbench, openTitle, enqueue, label, qu
   get('cinema-prev').addEventListener('click', () => select(selection - 1));
   get('cinema-next').addEventListener('click', () => select(selection + 1));
   pause.addEventListener('click', () => { paused = !paused; controlsState(); schedule(); });
-  get('intake-refresh').addEventListener('click', reload);
-  pendingFilter.addEventListener('click', () => { pendingOnly = true; rowLimit = 12; renderRows(); });
-  allFilter.addEventListener('click', () => { pendingOnly = false; rowLimit = 12; renderRows(); });
+  get('intake-refresh').addEventListener('click', () => { reload(); checkActivity(); });
+  pendingFilter.addEventListener('click', () => { pendingOnly = true; changeActivityFilter(); });
+  allFilter.addEventListener('click', () => { pendingOnly = false; changeActivityFilter(); });
   more.addEventListener('click', () => { rowLimit += 12; renderRows(); });
-  search?.addEventListener('input', () => { rowLimit = 12; renderRows(); });
+  search?.addEventListener('input', changeActivityFilter);
+  intake?.addEventListener('toggle', () => { if (intake.open) checkActivity(); });
+  setInterval(() => { if (!intakeBusy) checkActivity(); },15000);
   hero.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') { hovered = true; schedule(); } });
   hero.addEventListener('pointerleave', () => { hovered = false; schedule(); });
   hero.addEventListener('focusin', schedule);

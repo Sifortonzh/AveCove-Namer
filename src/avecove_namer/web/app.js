@@ -105,7 +105,7 @@ function openWatchedDate(id, title = '', season = undefined) {
   }).catch(()=>{if(version===watchedDialogVersion&&$('#watched-dialog').open)hint.textContent='暂时无法读取 TMDb 季列表，仍可保存全剧或编辑已有记录。'});
 }
 function episodeCopyTitle(number, title) { return `E${String(Number(number)).padStart(2, '0')}: ${title || ''}`; }
-const shelfStatusTypes = {favorite:{icon:'🌟',label:'收藏'},queued:{icon:'🕒',label:'待看'},watching:{icon:'👀',label:'在看'},watched:{icon:'✅',label:'已看'}};
+const shelfStatusTypes = {favorite:{icon:'🌟',label:'收藏'},queued:{icon:'🕒',label:'待看'},watching:{icon:'👀',label:'在看'},watched:{icon:'✅',label:'已看'},dropped:{icon:'⏹️',label:'弃看'}};
 function paintShelfStatus(button, action, enabled, title = '') {
   const status = shelfStatusTypes[action]; if (!status) return;
   button.classList.add('shelf-state');
@@ -128,13 +128,14 @@ function shelfActions(id, title) {
         const enabled = !savedSeries.get(String(id))?.[action];
         const data = await api('/api/tmdb/shelf', {id:String(id), title, action, enabled});
         renderShelf(data.items); if (data.artwork_pending) scheduleShelfRefresh();
+        if (action === 'dropped') toast(enabled ? '已弃看 · 进度和历史已保留' : '已取消弃看');
       }
       catch (error) { toast(error.message, true); } finally { button.disabled = false; }
     }); actions.append(button);
   }
   return actions;
 }
-function onSeriesShelf(item) { return !!(!item.shelfHidden && (!item.watched || item.watching || item.shelfRestored)); }
+function onSeriesShelf(item) { return !!(!item.shelfHidden && !item.dropped && (!item.watched || item.watching || item.shelfRestored)); }
 function seriesProgress(item) {
   const season=Number(item.season), current=Number(item.episode);
   const seasons=(item.seasons || []).filter(s=>Number.isInteger(s.number)&&Number.isInteger(s.episode_count)&&s.episode_count>=0);
@@ -175,17 +176,24 @@ function renderShelf(items) {
   const timeline = shelfFilter === 'watched';
   const shelfItems = items.filter(onSeriesShelf);
   const archived = shelfFilter === 'archived';
+  const dropped = shelfFilter === 'dropped';
   const grid = !timeline && shelfFilter !== 'episodes';
   const search = document.querySelector('#shelf-search');
   const query = normalizeShelfSearch(search.value);
   const matchesQuery = item => !query || shelfTitleMatches(item,query);
   const movies = ['all','favorite','movie'].includes(shelfFilter) ? [...movieFavorites.values()].filter(matchesQuery) : [];
   const pinScope='tmdb-shelf:'+shelfFilter, pinKey=item=>timeline?`${item.id}:${item.completedSeason??'all'}`:String(item.id);
-  const visible = pinOrder(pinScope,(timeline ? watchedShelfItems(items) : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length) : archived ? items.filter(item => item.shelfHidden) : shelfItems.filter(item => shelfFilter === 'all' || item[shelfFilter])).filter(matchesQuery),pinKey);
+  const scoped = timeline ? watchedShelfItems(items)
+    : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length)
+    : archived ? items.filter(item => item.shelfHidden)
+    : dropped ? items.filter(item => item.dropped && !item.shelfHidden)
+    : shelfFilter === 'favorite' ? items.filter(item => item.favorite && (onSeriesShelf(item) || (!item.shelfHidden && item.dropped)))
+    : shelfItems.filter(item => shelfFilter === 'all' || item[shelfFilter]);
+  const visible = pinOrder(pinScope,scoped.filter(matchesQuery),pinKey);
   host.classList.toggle('shelf-timeline', timeline);
   host.classList.toggle('edition-shelf-grid', grid);
   host.classList.toggle('cinema-series-grid', grid && !!visible.length);
-  $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : `${visible.length+movies.length} / ${shelfItems.length+movieFavorites.size}`;
+  $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : dropped ? `${visible.length} 部弃看` : `${visible.length+movies.length} / ${shelfItems.length+movieFavorites.size}`;
   $$('[data-shelf-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === shelfFilter)));
   if (!visible.length && !movies.length) {
     const empty = document.createElement('p'); empty.className = 'shelf-empty';
@@ -531,6 +539,7 @@ function editionCoverCard(item) {
   }
   const tools = document.createElement('div');tools.className='cover-card-tools';
   const statuses = [
+    ...(item.dropped ? ['已弃看'] : []),
     ...(item.shelfHidden ? ['已归档'] : []),
     ...(item.watching ? ['在看'] : []), ...(item.queued ? ['待看'] : []),
     ...(item.watched ? ['全剧已看'] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
@@ -1718,7 +1727,6 @@ home = globalThis.createNamerHome?.({
   api,
   label: providerLabel,
   openWorkbench: () => { switchView('namer'); globalThis.scrollTo?.(0, 0); },
-  queueItems: () => [...namerQueue.values()],
   pendingCount: count => {
     const counter = $('#namer-nav-count'); counter.hidden = !count;
     counter.textContent = count ? String(count) : '';

@@ -6,7 +6,7 @@
 
 [打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：1.1.0
+## 当前版本：1.1.1
 
 首页「到货雷达」核验转存通知；同一作品在详情页可比较多份网盘版本；「我的影视」的 📖 可打开年鉴并下载仅含统计的 PNG。
 

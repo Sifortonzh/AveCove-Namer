@@ -1,10 +1,11 @@
 # Changelog / 更新记录
 
-## 1.1.0 — 2026-12-04
+## 1.1.0–1.1.1 — 2026-12-04
 
 - Add an arrival radar that verifies explicit completion notices using one fresh work-directory listing, separately from the scheduled LitePan feed.
 - Compare indexed versions by film or series ID using folder labels and bounded cached filename samples.
 - Summarize the saved watch timeline by year, with an aggregate-only PNG export.
+- Replace the home pending panel with Arrival Radar, verify intake results in bounded background checks, and add a reversible dropped state and wider timeline cards.
 
 ## 1.0.1–1.0.10 — 2026-12-04
 

@@ -63,7 +63,7 @@ class ReleaseTests(unittest.TestCase):
                     self.assertIn('© 2026 Sifortonzh', html)
                     self.assertIn('<details class="release-notes">', html)
                     self.assertIn(f'class="release-version">v{__version__}</span>', html)
-                    self.assertIn(f'<strong>v{__version__}</strong>', html)
+                    self.assertIn(f'<strong>v1.1.0–v{__version__}</strong>', html)
                     self.assertIn('<strong>v1.0.1–v1.0.10</strong>', html)
                     self.assertIn('<strong>v1.0.0</strong>', html)
                     self.assertEqual(html.count('<time datetime='), 3)

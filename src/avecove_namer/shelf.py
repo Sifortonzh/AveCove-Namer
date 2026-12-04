@@ -99,7 +99,7 @@ class SeriesShelf:
                 if not ident.isdecimal() or not 0 < int(ident) < 100000000:
                     raise ValueError('无效的 TMDb 剧集编号')
                 action = payload.get('action')
-                if action not in ('episodeFavorite', 'favorite', 'queued', 'watching', 'progress', 'watched', 'delete', 'archive', 'restore'):
+                if action not in ('episodeFavorite', 'favorite', 'queued', 'watching', 'progress', 'watched', 'dropped', 'delete', 'archive', 'restore'):
                     raise ValueError('不支持的收藏操作')
                 row = dict(rows.get(ident, {'id': ident, 'favorite': False, 'watching': False}))
                 if action == 'episodeFavorite':
@@ -134,6 +134,20 @@ class SeriesShelf:
                         raise ValueError('季集号无效')
                     if ident in rows:
                         row.update(season=season, episode=episode)
+                elif action == 'dropped':
+                    enabled = payload.get('enabled')
+                    if type(enabled) is not bool:
+                        raise ValueError('状态必须为布尔值')
+                    row['dropped'] = enabled
+                    if enabled:
+                        row.update(watching=False, queued=False)
+                        row.pop('shelfHidden', None)
+                        if 'season' in row:
+                            row['keepProgressAfterDrop'] = True
+                    elif ident in rows:
+                        row['shelfRestored'] = True
+                    if title := str(payload.get('title') or '').strip()[:250]:
+                        row['title'] = title
                 else:
                     if not isinstance(payload.get('enabled'), bool):
                         raise ValueError('状态必须为布尔值')
@@ -158,6 +172,7 @@ class SeriesShelf:
                             row.pop('shelfRestored', None)
                             if not rows.get(ident, {}).get('watched'):
                                 row['watching'] = False
+                                row.pop('dropped', None)
                         else:
                             for key in ('watchedDate', 'watchedAt', 'watchedRecordedAt', 'personalStars'):
                                 row.pop(key, None)
@@ -166,10 +181,13 @@ class SeriesShelf:
                         if payload['enabled']:
                             row.pop('shelfHidden', None)
                             row['shelfRestored'] = True
+                            if action in ('watching','queued'):
+                                row.pop('dropped', None)
                     title = str(payload.get('title', '')).strip()[:250]
                     if title:
                         row['title'] = title
-                if row.get('favorite') or row.get('queued') or row.get('watching') or row.get('watched') or row.get('seasonCompletions') or row.get('episodeFavorites'):
+                if any(row.get(key) for key in ('favorite','queued','watching','watched','dropped','seasonCompletions','episodeFavorites')) or (
+                        row.get('keepProgressAfterDrop') and 'season' in row):
                     row['updatedAt'] = int(time.time())
                     rows[ident] = row
                 else:

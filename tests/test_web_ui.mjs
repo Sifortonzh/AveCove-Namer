@@ -94,7 +94,7 @@ assert.ok(pinStorage.get('namer-page-pins-v1').includes('/115/show'));
 assert.equal(vm.runInContext('JSON.stringify(pinOrder("namer",[{path:"/115/other"},{path:"/115/show"}],x=>x.path).map(x=>x.path))',context),'["/115/show","/115/other"]');
 vm.runInContext('pinTest.onclick({preventDefault(){},stopPropagation(){}})',context);
 assert.equal(vm.runInContext('pinned("namer","/115/show")',context),false);
-for (const [action,icon] of [['favorite','🌟'],['queued','🕒'],['watching','👀'],['watched','✅']]) {
+for (const [action,icon] of [['favorite','🌟'],['queued','🕒'],['watching','👀'],['watched','✅'],['dropped','⏹️']]) {
   const button = new Element(); context.statusTestButton = button;
   vm.runInContext(`paintShelfStatus(statusTestButton, '${action}', false, 'Example')`, context);
   assert.ok(button.textContent.startsWith(icon)); assert.equal(button.getAttribute('aria-pressed'),'false');
@@ -310,6 +310,9 @@ assert.equal(vm.runInContext(`matchIntake({name:'Breaking Bad',chineseName:'绝�
 assert.equal(vm.runInContext(`matchIntake({name:'Breaking Bad',provider:'115'},'光鸭')`, intake), false);
 assert.match(markup,/type="search" id="intake-search"/);
 assert.match(markup,/id="arrival-radar"/);
+assert.doesNotMatch(markup,/id="home-next"/);
+assert.match(markup,/data-shelf-filter="dropped"/);
+assert.equal(vm.runInContext('onSeriesShelf({dropped:true,favorite:true})',context),false);
 assert.match(markup,/id="compare-work-versions"/);
 assert.match(markup,/id="watch-recap"/);
 const studio = vm.createContext({});

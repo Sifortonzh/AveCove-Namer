@@ -1,5 +1,7 @@
 .arrival-radar { border:1px solid var(--line); background:var(--surface); border-radius:14px; padding:10px 13px; margin-top:16px; }
-.arrival-radar > summary,#compare-work-versions > summary { cursor:pointer; font-weight:650; padding:6px 0; }
+#compare-work-versions > summary { cursor:pointer; font-weight:650; padding:6px 0; }
+.arrival-radar .intake-head h2 { margin:0; font-size:clamp(18px,2.4vw,26px); }
+.arrival-radar #arrival-more { margin-top:8px; }
 .arrival-radar .intake-list { margin-top:8px; }
 .arrival-radar .intake-row { min-width:0; }
 .arrival-actions { display:flex; gap:6px; flex-wrap:wrap; }

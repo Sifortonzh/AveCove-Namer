@@ -125,11 +125,16 @@
 
   function initRadar({api, queue, label, notice}) {
     const radar=byId('arrival-radar'), host=byId('arrival-items');
-    let signature='',busy=false;
+    const more=byId('arrival-more');
+    let signature='',busy=false,expanded=false,latest=null;
     const status = {pending:'已通知 · 等待查目录',verified:'已读到作品目录',empty:'目录暂未见视频或子目录',
       unavailable:'目录暂不可读',out_of_scope:'不在已配置的分类内'};
     const render=(direct, bridge)=>{
-      const items=[...direct.items.map(row=>({...row,direct:true})),...bridge.items].slice(0,12);
+      const all=[...direct.items.map(row=>({...row,direct:true})),...bridge.items];
+      const items=all.slice(0,expanded?12:3);
+      more.hidden=all.length<=3;
+      more.textContent=expanded?'收起':'查看更多';
+      more.setAttribute('aria-expanded',String(expanded));
       if (!items.length) {host.replaceChildren(el('p','暂无到货记录。','intake-empty'));return;}
       host.replaceChildren(...items.map(row=>{
         const card=el('article',null,'intake-row');
@@ -149,17 +154,20 @@
       }));
     };
     async function load(){
-      if(busy||!radar.open||document.hidden||document.documentElement.dataset.view!=='home')return;
+      if(busy||!radar||document.hidden||document.documentElement.dataset.view!=='home')return;
       busy=true;
       try {
         const {direct,bridge}=await api('/api/namer/arrivals');
         const next=JSON.stringify([direct,bridge.items]);
-        if(signature!==next){signature=next;render(direct,bridge);}
+        if(signature!==next){signature=next;latest={direct,bridge};render(direct,bridge);}
       }catch{
         if(!signature) host.replaceChildren(el('p','到货记录暂不可用。','intake-empty'));
       }finally{busy=false;}
     }
-    radar.addEventListener('toggle',load);
+    more.onclick=()=>{expanded=!expanded;if(latest)render(latest.direct,latest.bridge);};
+    globalThis.addEventListener?.('hashchange',load);
+    document.addEventListener('visibilitychange',load);
+    setTimeout(load,0);
     setInterval(load,12000);
   }
   function configureVersions({api,kind,id,label,enabled}) {

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path, PurePosixPath
 import re
+import unicodedata
 from threading import Lock
 import time
 
@@ -18,6 +19,10 @@ _artwork = {}
 
 def _history_path():
     return index.INDEX_PATH.with_name('namer-intake-activity.json')
+
+
+def availability_path():
+    return index.INDEX_PATH.with_name('namer-intake-availability.json')
 
 
 def _read(path):
@@ -77,7 +82,7 @@ def _path_art(value):
     return value if isinstance(value, str) and IMAGE.fullmatch(value) else ''
 
 
-def dashboard(bridge_file, shelf_file, movie_file=None):
+def dashboard(bridge_file, shelf_file, movie_file=None, *, activity_query='', include_candidates=False):
     from .webapp import media_tmdb_id
     source = _read(bridge_file)
     ack = _read(bridge_file.with_name('namer-change-ack.json'))
@@ -88,6 +93,7 @@ def dashboard(bridge_file, shelf_file, movie_file=None):
         snapshot = {}
     paths = {row['path'] for row in snapshot.get('items', [])}
     scope_evidence = snapshot.get('scopeEvidence', {})
+    availability = _read(availability_path())
     chinese = index.read_zh_titles()
     receipts = _read(RECEIPTS).get('outcomes', {})
     recent = {}
@@ -112,14 +118,17 @@ def dashboard(bridge_file, shelf_file, movie_file=None):
         return max(row.get('renamedAt', 0), row.get('detectedAt', 0))
 
     def available(row):
+        checked = availability.get(row['path'], {})
+        if checked.get('status') == 'missing' and checked.get('forEventAt') == updated(row):
+            return False
         # Absence in the daily cache is not evidence: only a newer, successfully
         # reconciled listing of the work's direct parent can hide that event.
         parent = str(PurePosixPath(row['path']).parent)
         observed, children = scope_evidence.get(parent, (0, ()))
         return observed <= updated(row) or row['path'] in children
 
-    rows = sorted((row for row in recent.values() if available(row)),
-                  key=lambda row: (-updated(row), row['path']))
+    all_rows = sorted(recent.values(), key=lambda row: (-updated(row), row['path']))
+    rows = [row for row in all_rows if available(row)]
     def status(row):
         at = updated(row)
         work = PurePosixPath(row['path'])
@@ -133,6 +142,13 @@ def dashboard(bridge_file, shelf_file, movie_file=None):
                 'name': title, 'year': year, 'tmdbId': ident,
                 **({'chineseName': alias['title']} if isinstance(alias, dict) and alias.get('title') else {}),
                 'indexed': row['path'] in paths, 'notification': latest.get('status'), 'updatedAt': at}
+
+    def matches(row):
+        normalize = lambda value: unicodedata.normalize('NFKC', str(value or '')).casefold()
+        label = {'115': '115网盘', '123': '123云盘', 'GuangYa': '光鸭 GuangYa', 'Baidu': '百度 Baidu'}
+        text = normalize(' '.join(str(row.get(name) or '') for name in ('name','path','tmdbId','chineseName','year')) +
+                         ' ' + label.get(row['provider'], row['provider']))
+        return all(word in text for word in normalize(activity_query).split())
 
     activity = [status(row) for row in rows[:65]]
     shelf = _read(shelf_file)
@@ -168,9 +184,15 @@ def dashboard(bridge_file, shelf_file, movie_file=None):
          'originalTitle': item.get('originalTitle'), 'year': item.get('year'), 'poster': _path_art(item.get('posterPath'))}
         for item in sorted((row for row in [*shelf.values(), *movies] if isinstance(row, dict) and row.get('id') and row.get('favorite')),
                            key=lambda row: -row.get('updatedAt', 0))[:6]]
-    return {'featured': list(featured.values()), 'activity': activity, 'pending': len(pending), 'favorites': favorites,
-            'pendingActivity': [status(row) for row in pending[:60]],
-            'indexedAt': snapshot.get('generatedAt'), 'bridgeReady': bool(source), 'bridgeAt': source.get('updatedAt')}
+    result = {'featured': list(featured.values()), 'activity': activity, 'pending': len(pending), 'favorites': favorites,
+              'pendingActivity': [status(row) for row in pending[:60]],
+              'indexedAt': snapshot.get('generatedAt'), 'bridgeReady': bool(source), 'bridgeAt': source.get('updatedAt')}
+    if include_candidates:
+        candidates = [row for raw in all_rows if matches(row := status(raw))]
+        visible_paths = {row['path'] for row in rows}
+        result['activityCandidates'] = candidates
+        result['filteredActivity'] = [row for row in candidates if row['path'] in visible_paths]
+    return result
 
 
 def artwork(credential, kind, ident):

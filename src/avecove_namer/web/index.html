@@ -15,9 +15,9 @@
   </script>
   <link rel="stylesheet" href="styles.css?v=0.7.24">
   <link rel="stylesheet" href="home.css?v=1.0.10">
-  <link rel="stylesheet" href="edition.css?v=1.0.9">
+  <link rel="stylesheet" href="edition.css?v=1.1.1">
   <link rel="stylesheet" href="subtitle-groups.css?v=1">
-  <link rel="stylesheet" href="studio.css?v=1">
+  <link rel="stylesheet" href="studio.css?v=1.1.1">
 </head>
 <body>
   <div class="shell">
@@ -62,19 +62,16 @@
             <button type="button" id="cinema-pause" aria-label="暂停轮播" aria-pressed="false">Ⅱ</button>
           </div>
         </section>
-        <section class="home-next" id="home-next" aria-labelledby="home-next-title" aria-busy="true">
-          <header class="intake-head"><h2 id="home-next-title">继续处理</h2><button class="mini-button" type="button" data-nav="namer">处理工作台</button></header>
-          <div id="home-next-list" class="intake-list"><p class="intake-empty">正在读取待处理作品…</p></div>
+        <section id="arrival-radar" class="arrival-radar" aria-labelledby="arrival-title">
+          <header class="intake-head"><h2 id="arrival-title">📡 到货雷达</h2><button class="mini-button" type="button" data-nav="namer">网盘工作台</button></header>
+          <div id="arrival-items" class="intake-list" aria-live="polite"><p class="intake-empty">正在读取到货记录…</p></div>
+          <button type="button" class="mini-button" id="arrival-more" aria-expanded="false" hidden>查看更多</button>
         </section>
-        <details id="arrival-radar" class="arrival-radar">
-          <summary>📡 到货雷达</summary>
-          <div id="arrival-items" class="intake-list" aria-live="polite"></div>
-        </details>
         <section class="home-recent" aria-labelledby="home-favorites-title">
           <header class="intake-head"><h2 id="home-favorites-title">最近收藏</h2><button class="mini-button" type="button" data-nav="shelf">全部收藏</button></header>
           <div class="home-favorite-grid" id="home-favorites"></div>
         </section>
-        <details class="intake home-log">
+        <details class="intake home-log" id="intake-panel">
         <summary>入库动态</summary>
         <section aria-labelledby="intake-title">
           <header class="intake-head">
@@ -141,6 +138,7 @@
             <button type="button" class="mini-button" data-shelf-filter="movie" aria-pressed="false">电影</button>
             <button type="button" class="mini-button" data-shelf-filter="episodes" aria-pressed="false">🔖 单集</button>
             <button type="button" class="mini-button" data-shelf-filter="watched" aria-pressed="false">✅ 已看</button>
+            <button type="button" class="mini-button" data-shelf-filter="dropped" aria-pressed="false">⏹️ 弃看</button>
             <button type="button" class="mini-button" data-shelf-filter="archived" aria-pressed="false">📦 归档</button>
           </div>
           <div id="series-shelf-list" aria-live="polite">正在读取…</div>
@@ -277,9 +275,9 @@
     </div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="home.js?v=1.0.10" defer></script>
+  <script src="home.js?v=1.1.1" defer></script>
   <script src="subtitle-groups.js?v=1" defer></script>
-  <script src="studio.js?v=1" defer></script>
-  <script src="app.js?v=1.1.0" defer></script>
+  <script src="studio.js?v=1.1.1" defer></script>
+  <script src="app.js?v=1.1.1" defer></script>
 </body>
 </html>
