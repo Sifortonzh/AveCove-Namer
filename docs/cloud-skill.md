@@ -1,8 +1,9 @@
 # Cloud skill + Namer / 网盘 skill 协作约定
 
-Version 0.7.0 implements a local completed-acquisition inbox. This is **not** an
-installed cloud skill or enabled Hermes automation. Existing LitePan/Vesta
-five-minute change detection remains unchanged.
+Namer implements a local completed-acquisition inbox. Since 1.1.0, Arrival Radar
+reads it separately from the scheduled LitePan/Vesta feed. The service verifies
+new notices one at a time, using cached ancestor lookups and a fresh listing of
+the exact work directory. Existing LitePan/Vesta scheduling is unchanged.
 
 ## Implemented handoff / 已实现的交接
 
@@ -31,12 +32,14 @@ In **辅助目录与更新日志 → 收录通知**, add notices to the existing
 batch queue, preview, then explicitly confirm execution. Ignoring acknowledges
 only the displayed version, never a newer notification or any cloud file.
 
-- `GET /api/namer/handoff`: pending notices; no cloud calls.
+- `GET /api/namer/handoff`: pending notices and their verification state; no cloud calls.
+- `GET /api/namer/arrivals`: radar view reads the local inbox and bridge, without triggering scans.
+- `POST /api/namer/arrivals/retry`: requeue the same pending notice by `id` and `signature`; cooldown applies.
 - `POST /api/namer/handoff/ack`: `{"items":[{"id":"...","signature":"..."}]}`.
 - There is intentionally no HTTP receive endpoint; use the local CLI above.
 
 收录工具完成转存后才能提交；页面可一键加入批量队列，但仍需预览确认。
-通知、忽略通知都不会触发扫描、自动改名或删除。未安装或配置外部 skill/Hermes。
+通知只触发非递归的作品目录核验；不会自动改名、删除或扩展权限。外部来源需要用已有授权显式接收其转存完成事件，再调用本机命令；不把轮询包装成秒级回调。
 
 ## Ownership / 分工
 

@@ -660,6 +660,7 @@ function openEditionDetail(input, opener) {
   }
   setDetailFavorite(item);
   const resources = $('#work-detail-resources');
+  globalThis.NamerStudio?.configureVersions({api,kind,id,label:providerLabel,enabled:false});
   resources.textContent = '正在查询本地目录索引…';
   if (!detail.open) detail.showModal();
   $('#work-detail-close').focus();
@@ -673,6 +674,7 @@ function openEditionDetail(input, opener) {
   }).catch(() => { if (revision === editionDetailRevision && detail.open) overview.textContent = item.overview || '简介暂不可用'; });
   api('/api/library/search',{query:id,kind,index_only:true}).then(result => {
     if (revision !== editionDetailRevision || !detail.open) return;
+    if (result.matches?.length > 1) globalThis.NamerStudio?.configureVersions({api,kind,id,label:providerLabel,enabled:true});
     if (!result.matches?.length) {
       resources.textContent = '目录索引暂未找到资源。 ';
       resources.append(miniAction('选目录核对',() => $('#open-scope-rescan').click()));
@@ -1665,7 +1667,7 @@ let handoffItems = [];
 async function loadHandoffInbox() {
   try {
     const data = await api('/api/namer/handoff');
-    handoffItems = data.items || [];
+    handoffItems = (data.items || []).filter(row => !row.verification || row.verification === 'verified');
     $('#handoff-status').textContent = data.pending ? `${data.pending} 条通知 · 本批 ${handoffItems.length} 项 · 加入后仍需预览确认` : '暂无收录通知 · 资源完成转存后可通过本机 notify 命令交接';
     $('#handoff-add').disabled = !handoffItems.length;
     $('#handoff-ack').disabled = !handoffItems.length;
@@ -1703,6 +1705,15 @@ $('#litepan-changes-ack').addEventListener('click', async () => {
 applyScene();
 setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
+function enqueueFromHome(item) {
+  addNamerItems([item]);
+  if (!namerQueue.has(item.path)) return;
+  switchView('namer');
+  globalThis.scrollTo?.(0, 0);
+  toast('已加入改名队列');
+}
+globalThis.NamerStudio?.initRadar({api,queue:enqueueFromHome,label:providerLabel,notice:toast});
+globalThis.NamerStudio?.initRecap(() => savedSeries.values());
 home = globalThis.createNamerHome?.({
   api,
   label: providerLabel,
@@ -1712,13 +1723,7 @@ home = globalThis.createNamerHome?.({
     const counter = $('#namer-nav-count'); counter.hidden = !count;
     counter.textContent = count ? String(count) : '';
   },
-  enqueue: item => {
-    addNamerItems([item]);
-    if (!namerQueue.has(item.path)) return;
-    switchView('namer');
-    globalThis.scrollTo?.(0, 0);
-    toast('已加入改名队列');
-  },
+  enqueue: enqueueFromHome,
   openTitle: openEditionDetail,
 });
 globalThis.addEventListener?.('hashchange', () => switchView(location.hash.slice(1)));

@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="home.css?v=1.0.10">
   <link rel="stylesheet" href="edition.css?v=1.0.9">
   <link rel="stylesheet" href="subtitle-groups.css?v=1">
+  <link rel="stylesheet" href="studio.css?v=1">
 </head>
 <body>
   <div class="shell">
@@ -65,6 +66,10 @@
           <header class="intake-head"><h2 id="home-next-title">继续处理</h2><button class="mini-button" type="button" data-nav="namer">处理工作台</button></header>
           <div id="home-next-list" class="intake-list"><p class="intake-empty">正在读取待处理作品…</p></div>
         </section>
+        <details id="arrival-radar" class="arrival-radar">
+          <summary>📡 到货雷达</summary>
+          <div id="arrival-items" class="intake-list" aria-live="polite"></div>
+        </details>
         <section class="home-recent" aria-labelledby="home-favorites-title">
           <header class="intake-head"><h2 id="home-favorites-title">最近收藏</h2><button class="mini-button" type="button" data-nav="shelf">全部收藏</button></header>
           <div class="home-favorite-grid" id="home-favorites"></div>
@@ -122,6 +127,7 @@
           <div class="result-toolbar shelf-heading">
             <h2>我的影视 <small id="shelf-count"></small></h2>
             <div class="shelf-heading-tools">
+              <button type="button" class="mini-button" id="open-watch-recap" title="观影年鉴" aria-label="打开观影年鉴">📖</button>
               <button type="button" class="mini-button" id="shelf-search-toggle" title="搜索收藏" aria-label="搜索收藏" aria-controls="shelf-search-field" aria-expanded="false"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="5.8"/><path d="m15 15 4 4"/></svg></button>
               <button type="button" class="mini-button" id="shelf-reload" title="刷新收藏" aria-label="刷新收藏">↻</button>
             </div>
@@ -205,6 +211,10 @@
       <section class="work-detail-section subtitle-recommendations" id="work-detail-subtitle-groups" hidden></section>
       <section class="work-detail-section" aria-labelledby="work-detail-summary-title"><h3 id="work-detail-summary-title">简介</h3><p class="detail-summary" id="work-detail-overview" aria-live="polite"></p></section>
       <section class="work-detail-section" aria-labelledby="work-detail-resources-title"><h3 id="work-detail-resources-title">网盘资源</h3><div id="work-detail-resources" aria-live="polite"></div></section>
+      <details id="compare-work-versions" class="work-detail-section" hidden>
+        <summary>版本对比</summary>
+        <div id="work-version-results" aria-live="polite"></div>
+      </details>
     </div>
   </dialog>
   <dialog id="scope-rescan" class="episode-dialog" aria-labelledby="scope-rescan-title">
@@ -256,9 +266,20 @@
       <div class="watched-dialog-actions"><button type="button" id="progress-cancel" class="secondary">取消</button><button type="submit" id="progress-save" class="primary">✓ 保存进度</button></div>
     </form>
   </dialog>
+  <dialog id="watch-recap" class="studio-recap" aria-labelledby="watch-recap-title">
+    <header class="recap-head"><div><span>AveCove Namer</span><h2 id="watch-recap-title">观影年鉴</h2></div>
+      <form method="dialog"><button class="mini-button" type="submit" aria-label="关闭观影年鉴">✕</button></form></header>
+    <div class="recap-body">
+      <label class="recap-year">年份 <select id="recap-year"></select></label>
+      <div id="recap-results" aria-live="polite"></div>
+      <button class="primary" type="button" id="recap-download" disabled>下载年鉴海报</button>
+      <p class="meta" id="recap-export-status" role="status">海报仅含统计，不公开片名、观看日期或网盘路径。</p>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="home.js?v=1.0.10" defer></script>
   <script src="subtitle-groups.js?v=1" defer></script>
-  <script src="app.js?v=1.0.10" defer></script>
+  <script src="studio.js?v=1" defer></script>
+  <script src="app.js?v=1.1.0" defer></script>
 </body>
 </html>

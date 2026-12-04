@@ -1,5 +1,11 @@
 # Changelog / 更新记录
 
+## 1.1.0 — 2026-12-04
+
+- Add an arrival radar that verifies explicit completion notices using one fresh work-directory listing, separately from the scheduled LitePan feed.
+- Compare indexed versions by film or series ID using folder labels and bounded cached filename samples.
+- Summarize the saved watch timeline by year, with an aggregate-only PNG export.
+
 ## 1.0.1–1.0.10 — 2026-12-04
 
 - Polish collection and work details with wider and brighter backdrops, translucent title logos, dual watch progress, and a compact episode lookup icon.

@@ -309,6 +309,16 @@ vm.runInContext(fs.readFileSync(new URL('../src/avecove_namer/web/home.js', impo
 assert.equal(vm.runInContext(`matchIntake({name:'Breaking Bad',chineseName:'绝命毒师',provider:'115',tmdbId:'1396'},'１１５ 绝命')`, intake), true);
 assert.equal(vm.runInContext(`matchIntake({name:'Breaking Bad',provider:'115'},'光鸭')`, intake), false);
 assert.match(markup,/type="search" id="intake-search"/);
+assert.match(markup,/id="arrival-radar"/);
+assert.match(markup,/id="compare-work-versions"/);
+assert.match(markup,/id="watch-recap"/);
+const studio = vm.createContext({});
+vm.runInContext(fs.readFileSync(new URL('../src/avecove_namer/web/studio.js', import.meta.url), 'utf8'), studio);
+assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(NamerStudio.summarize(NamerStudio.watchRecords([
+  {id:1,title:'Example',watched:true,watchedDate:'2026-03-01',personalStars:5,seasonCompletions:{1:{watchedDate:'2026-03-09',personalStars:4}}},
+  {id:2,title:'Legacy',watched:true},
+  {id:3,title:'Old',watched:true,watchedDate:'2025-02-15'}
+]),'2026'))`,studio)),{shows:1,whole:1,seasons:1,months:[0,0,2,0,0,0,0,0,0,0,0,0],count:2,peaks:[3],picks:[{id:'1',title:'Example',date:'2026-03-01',season:null,stars:5}]});
 assert.match(markup,/id="work-detail-episode"[^>]*aria-label="查询单集"[^>]*>🎬<\/button>/);
 assert.match(markup,/work-detail-hero[\s\S]*work-detail-summary-title[\s\S]*work-detail-resources-title/);
 assert.doesNotMatch(markup,/resource-columns|resource-tabs|tool-sidebar|mobile-menu/);

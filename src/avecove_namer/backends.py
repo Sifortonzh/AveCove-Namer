@@ -137,7 +137,7 @@ class LitePanWebDAVBackend(StorageBackend):
         except (TimeoutError, urllib.error.URLError) as exc:
             raise BackendError(f"LitePan WebDAV unavailable: {exc}") from exc
 
-    def _api_list(self, path: str, refresh: bool = False, *, strict: bool = False) -> list[dict[str, object]]:
+    def _api_list(self, path: str, refresh: bool = False, *, strict: bool = False, refresh_ancestors: bool = True) -> list[dict[str, object]]:
         account_ids = {"115": 1, "123": 2, "GuangYa": 3, "Baidu": 4, "Quark": 5}
         parts = PurePosixPath(path).parts
         provider = parts[1] if len(parts) > 1 else ""
@@ -156,9 +156,9 @@ class LitePanWebDAVBackend(StorageBackend):
                 raise BackendError("LitePan login rejected")
             self._api_opener = opener
 
-        def list_parent(parent: str) -> list[dict[str, object]]:
+        def list_parent(parent: str, fresh: bool) -> list[dict[str, object]]:
             query = urllib.parse.urlencode({"account_id": account_ids[provider], "parent_id": parent,
-                                             "force_refresh": str(refresh).lower()})
+                                             "force_refresh": str(fresh).lower()})
             request = urllib.request.Request(self.base_url + "/api/files/list?" + query)
             try:
                 with self._api_opener.open(request, timeout=self.timeout) as response:
@@ -181,7 +181,7 @@ class LitePanWebDAVBackend(StorageBackend):
         actual_parts = self._physical_parts(path)
         parent = "0"
         for segment in actual_parts:
-            items = list_parent(parent)
+            items = list_parent(parent, refresh and refresh_ancestors)
             match = next((item for item in items if item.get("name") == segment and item.get("is_dir")), None)
             if match is None:
                 raise BackendError(f"LitePan directory not found: {path}")
@@ -189,7 +189,7 @@ class LitePanWebDAVBackend(StorageBackend):
         return [{"name": item.get("name", ""), "is_dir": bool(item.get("is_dir")),
                  "file_id": str(item.get("id") or ""), "account_id": str(account_ids[provider]),
                  "size": item.get("size"), "modified": item.get("mod_time", "")}
-                for item in list_parent(parent)]
+                for item in list_parent(parent, refresh)]
 
     def _list(self, path: str, refresh: bool = False) -> list[dict[str, object]]:
         try:
@@ -229,6 +229,10 @@ class LitePanWebDAVBackend(StorageBackend):
 
     def directory_snapshot(self, root: str) -> list[dict[str, object]]:
         return [row for row in self._api_list(root, refresh=True, strict=True) if row['is_dir']]
+
+    def work_snapshot(self, path: str) -> list[dict[str, object]]:
+        """Renew only the exact work listing, never its siblings or descendants."""
+        return self._api_list(path, refresh=True, strict=True, refresh_ancestors=False)
 
     def scan(self, root: str, refresh: bool = False) -> list[Entry]:
         pending = [(root, refresh)]

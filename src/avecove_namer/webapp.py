@@ -382,6 +382,60 @@ class App:
         from .dashboard import dashboard
         return dashboard(LITEPAN_CHANGES_FILE, self.series_shelf.path, self._movie_favorites_path())
 
+    def arrival_radar(self):
+        direct = self.handoff_inbox.request()
+        try:
+            bridge = self.litepan_changes()
+        except (OSError, ValueError, KeyError):
+            bridge = {'items': [], 'pending': 0, 'ready': False}
+        direct_paths = {row['path'] for row in direct['items']}
+        return {'direct': direct, 'bridge': {**bridge, 'items': [row for row in bridge['items']
+                if row.get('path') not in direct_paths]}}
+
+    def retry_arrival(self, payload):
+        return self.handoff_inbox.retry_verification(str(payload.get('id') or ''), str(payload.get('signature') or ''))
+
+    def verify_next_arrival(self):
+        from .directory_index import record_observed_work
+        item = self.handoff_inbox.next_for_verification()
+        if not item:
+            return False
+        path = safe_cloud_path(item['path'])
+        parent = str(PurePosixPath(path).parent)
+        allowed = set(self.directory_scopes()) | {
+            root for root in BROAD_NAMER_PATHS if root.endswith(('/00综艺', '/00综'))
+        }
+        if parent not in allowed or path in allowed or item['kind'] != ('movie' if PurePosixPath(path).parts[2]=='00影' else 'tv'):
+            self.handoff_inbox.set_verification(item, 'out_of_scope')
+            return True
+        try:
+            backend = self.openlist()
+            if not isinstance(backend, LitePanWebDAVBackend):
+                self.handoff_inbox.set_verification(item, 'out_of_scope')
+                return True
+            backend.timeout = min(backend.timeout, 6)
+            rows = backend.work_snapshot(path)
+        except (BackendError, OSError, ValueError, TypeError, KeyError):
+            self.handoff_inbox.set_verification(item, 'unavailable')
+            return True
+        videos = sum(not row['is_dir'] and extension_of(str(row['name'])) in VIDEO_EXTENSIONS for row in rows)
+        subdirs = sum(bool(row['is_dir']) for row in rows)
+        status = 'verified' if videos or subdirs else 'empty'
+        current = self.handoff_inbox.set_verification(item, status, videos=videos, directories=subdirs)
+        if current and videos:  # A folder alone is not proof of a playable file.
+            try:
+                record_observed_work(path)
+            except (OSError, ValueError, AttributeError):
+                print('Namer arrival verified; local index update unavailable', flush=True)
+        return True
+
+    def run_arrival_worker(self, stop):
+        while not stop.wait(10):
+            try:
+                self.verify_next_arrival()
+            except (OSError, sqlite3.Error, TypeError, ValueError, KeyError, AttributeError):
+                print('Namer arrival worker will retry local inbox', flush=True)
+
     def _movie_favorites_path(self) -> Path:
         return self.series_shelf.path.with_name('movie-favorites.json')
 
@@ -422,6 +476,14 @@ class App:
         return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
                 'backdropPath':work.get('backdrop_path'),
                 'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
+
+    def work_versions(self, query):
+        from .versions import compare_versions
+        kind, ident = query.get('kind', [''])[0], query.get('id', [''])[0]
+        if kind not in {'tv','movie'} or not re.fullmatch(r'[1-9][0-9]{0,8}', ident):
+            raise ValueError('无效的 TMDb 作品编号')
+        results = self.library_search({'query':ident, 'kind':kind, 'index_only':True})
+        return compare_versions(results['matches'], LITEPAN_CHANGES_FILE.with_name('state.json'))
 
     def directory_rescan(self, payload: dict[str, Any]) -> dict[str, Any]:
         from .directory_index import publish_scope
@@ -2565,6 +2627,9 @@ def handler_factory(app: App):
                 if path == '/api/work/detail':
                     self.json_response(HTTPStatus.OK, app.work_detail(parse_qs(urlparse(self.path).query)))
                     return
+                if path == '/api/work/versions':
+                    self.json_response(HTTPStatus.OK, app.work_versions(parse_qs(urlparse(self.path).query)))
+                    return
                 if path == '/api/work/favorites':
                     self.json_response(HTTPStatus.OK, app.movie_favorites())
                     return
@@ -2598,6 +2663,9 @@ def handler_factory(app: App):
                     return
                 if path == '/api/namer/handoff':
                     self.json_response(HTTPStatus.OK, app.handoff_inbox.request())
+                    return
+                if path == '/api/namer/arrivals':
+                    self.json_response(HTTPStatus.OK, app.arrival_radar())
                     return
                 if path == "/api/namer/pending":
                     self.json_response(HTTPStatus.OK, app.namer_pending())
@@ -2634,6 +2702,7 @@ def handler_factory(app: App):
             try:
                 routes = {
                     "/api/namer/handoff/ack": app.handoff_inbox.request,
+                    "/api/namer/arrivals/retry": app.retry_arrival,
                     "/api/tmdb/shelf": app.series_shelf.request,
                     "/api/litepan/changes/ack": app.litepan_changes,
                     "/api/tmdb/search": app.search,
@@ -2672,13 +2741,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=int(os.getenv("AVECOVE_WEB_PORT", "8787")))
     args = parser.parse_args(argv)
     settings = Settings.from_env(args.host, args.port)
-    server = ThreadingHTTPServer((settings.host, settings.port), handler_factory(App(settings)))
+    app = App(settings)
+    stop = threading.Event()
+    server = ThreadingHTTPServer((settings.host, settings.port), handler_factory(app))
+    threading.Thread(target=app.run_arrival_worker, args=(stop,), name='namer-arrivals', daemon=True).start()
     print(f"AveCove Namer listening on http://{settings.host}:{settings.port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
         server.server_close()
     return 0
 

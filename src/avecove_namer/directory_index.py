@@ -180,6 +180,15 @@ def record_namer_changes(root, operations, *, mode=None):
             if target.startswith(current_root + '/'):
                 added.add(current_root)
     batch = {'renames': renames, 'added': sorted(path for path in added if _record(path))}
+    _record_batch(batch)
+
+
+def record_observed_work(path):
+    if INDEX_PATH.is_file() and _record(path):
+        _record_batch({'renames': [], 'added': [path]})
+
+
+def _record_batch(batch):
     if not any(batch.values()):
         return
     with _index_lock():

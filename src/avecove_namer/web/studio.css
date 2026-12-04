@@ -1,0 +1,28 @@
+.arrival-radar { border:1px solid var(--line); background:var(--surface); border-radius:14px; padding:10px 13px; margin-top:16px; }
+.arrival-radar > summary,#compare-work-versions > summary { cursor:pointer; font-weight:650; padding:6px 0; }
+.arrival-radar .intake-list { margin-top:8px; }
+.arrival-radar .intake-row { min-width:0; }
+.arrival-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.arrival-actions > button { min-height:36px; }
+.version-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:8px; }
+.version-card { min-width:0; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:10px; }
+.version-card h4,.version-card p { overflow-wrap:anywhere; margin:0 0 6px; }
+.version-card dl { margin:0 0 8px; display:grid; grid-template-columns:max-content 1fr; gap:4px 8px; font-size:13px; }
+.version-card :is(dt,small) { color:var(--muted); }
+.version-card dd { margin:0; overflow-wrap:anywhere; }
+.version-card summary { cursor:pointer; font-size:13px; }
+.version-card .version-pick { color:var(--accent); font-weight:650; }
+.studio-recap { width:min(calc(100% - 24px),560px); max-height:90dvh; padding:0; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:18px; }
+.studio-recap::backdrop { background:#0a151cbc; }
+.recap-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; color:#eafff8; background:linear-gradient(120deg,#133028,#244752); padding:20px; }
+.recap-head h2 { margin:4px 0 0; font-size:clamp(24px,6vw,42px); }
+.recap-body { padding:16px; }
+.recap-year { display:flex; align-items:center; gap:8px; }
+.recap-year select { width:auto; min-width:90px; }
+.recap-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:12px 0; }
+.recap-metric { padding:9px; background:var(--surface-2); border:1px solid var(--line); border-radius:9px; }
+.recap-metric strong,.recap-metric span { display:block; }
+.recap-metric strong { font-size:clamp(20px,6vw,30px); }
+.recap-metric span { font-size:12px; color:var(--muted); }
+.recap-list { padding-inline-start:20px; margin:9px 0 14px; }
+.recap-list li { margin:5px 0; overflow-wrap:anywhere; }
