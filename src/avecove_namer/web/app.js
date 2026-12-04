@@ -5,6 +5,8 @@ let mediaKind = 'tv';
 let lastSourceData = null;
 let savedSeries = new Map();
 let shelfFilter = 'all';
+let shelfKind = 'tv';
+const filtersByKind = {tv:'all',movie:'all',collection:'all'};
 let shelfRefreshTimer;
 let watchedEditingId = null;
 let watchedEditingTitle = '';
@@ -160,6 +162,16 @@ function progressMarkup(item) {
   }).join('')+'</div>';
 }
 let movieFavorites = new Map(), movieFavoritesLoaded = false;
+let collectionItems = new Map(), collectionUI, collectionsLoaded = false;
+function applyCollections(items) {
+  collectionItems = new Map(items.map(item=>[String(item.id),item]));
+  collectionsLoaded = true;
+  renderShelf([...savedSeries.values()]);
+}
+async function loadCollections() {
+  try { const data=await api('/api/shelf/collections');applyCollections(data.items); }
+  catch(error) { toast(error.message,true); }
+}
 async function loadMovieFavorites() {
   try {
     const reply = await api('/api/work/favorites');
@@ -173,7 +185,7 @@ async function loadMovieFavorites() {
 function renderShelf(items) {
   savedSeries = new Map(items.map(item => [String(item.id), item]));
   const host = $('#series-shelf-list'); host.replaceChildren();
-  const timeline = shelfFilter === 'watched';
+  const timeline = shelfFilter === 'watched' && shelfKind === 'tv';
   const shelfItems = items.filter(onSeriesShelf);
   const archived = shelfFilter === 'archived';
   const dropped = shelfFilter === 'dropped';
@@ -181,7 +193,35 @@ function renderShelf(items) {
   const search = document.querySelector('#shelf-search');
   const query = normalizeShelfSearch(search.value);
   const matchesQuery = item => !query || shelfTitleMatches(item,query);
-  const movies = ['all','favorite','movie'].includes(shelfFilter) ? [...movieFavorites.values()].filter(matchesQuery) : [];
+  $$('[data-shelf-kind]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.shelfKind===shelfKind)));
+  $$('[data-shelf-filter]').forEach(button=>{
+    button.hidden=button.dataset.shelfFilter==='episodes' && shelfKind!=='tv';
+    button.setAttribute('aria-pressed',String(button.dataset.shelfFilter===shelfFilter));
+  });
+  $('#shelf-collection-tools').hidden=shelfKind!=='collection';
+  if(shelfKind!=='tv'){
+    const collection=shelfKind==='collection';
+    const records=[...(collection?collectionItems:movieFavorites).values()];
+    const selected=records.filter(row=>{
+      if(!matchesQuery(row)) return false;
+      if(shelfFilter==='archived') return row.shelfHidden;
+      if(row.shelfHidden) return false;
+      if(shelfFilter==='all') return !row.dropped;
+      return Boolean(row[shelfFilter]);
+    });
+    if(shelfFilter==='watched') selected.sort((a,b)=>String(b.watchedDate||'').localeCompare(String(a.watchedDate||'')));
+    host.classList.toggle('shelf-timeline',false);
+    host.classList.toggle('cinema-series-grid',false);
+    host.classList.toggle('edition-shelf-grid',true);
+    $('#shelf-count').textContent=selected.length+' 部';
+    if(!selected.length){
+      const p=document.createElement('p');p.className='shelf-empty';
+      p.textContent=query?'没有匹配的作品。':collection?'暂无符合条件的合集。可搜索 TMDb 官方合集，或新建自己的合集。':'暂无符合条件的电影。可在检索结果的详情里标记观看状态。';
+      host.append(p);
+    } else host.append(...selected.map(editionCoverCard));
+    paintSavedControls();
+    return;
+  }
   const pinScope='tmdb-shelf:'+shelfFilter, pinKey=item=>timeline?`${item.id}:${item.completedSeason??'all'}`:String(item.id);
   const scoped = timeline ? watchedShelfItems(items)
     : shelfFilter === 'episodes' ? items.filter(item => Object.keys(item.episodeFavorites || {}).length)
@@ -193,15 +233,14 @@ function renderShelf(items) {
   host.classList.toggle('shelf-timeline', timeline);
   host.classList.toggle('edition-shelf-grid', grid);
   host.classList.toggle('cinema-series-grid', grid && !!visible.length);
-  $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : dropped ? `${visible.length} 部弃看` : `${visible.length+movies.length} / ${shelfItems.length+movieFavorites.size}`;
-  $$('[data-shelf-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.shelfFilter === shelfFilter)));
-  if (!visible.length && !movies.length) {
+  $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : dropped ? `${visible.length} 部弃看` : `${visible.length} / ${shelfItems.length}`;
+  if (!visible.length) {
     const empty = document.createElement('p'); empty.className = 'shelf-empty';
     empty.textContent = query ? '没有匹配的作品，试试其他片名或 TMDb ID。' : timeline ? '还没有观看记录。查询剧集后点“已观看”，就会按完成日期出现在这里。' : '这个分组暂无作品。'; host.append(empty);
   }
   const imageURL = (path, size) => /^\/[\w-]+\.(jpg|png|webp)$/.test(path || '') ? `https://image.tmdb.org/t/p/${size}${path}` : '';
   if (grid) {
-    host.append(...[...visible.map(item => ({...item,kind:'tv'})),...movies].map(editionCoverCard));
+    host.append(...visible.map(item=>editionCoverCard({...item,kind:'tv'})));
     paintSavedControls();
     return;
   }
@@ -299,14 +338,16 @@ function normalizeShelfSearch(value) {
   return String(value || '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ');
 }
 function shelfTitleMatches(item, query) {
+  const id = String(item.tmdbId || item.id);
   const byId = /^tmdb[\s:#=-]*(\d+)$/.exec(query);
-  if (byId) return String(item.id) === byId[1];
-  if (/^\d+$/.test(query) && String(item.id) === query) return true;
-  return [item.originalTitle,item.translatedTitle,item.title].some(title => normalizeShelfSearch(title).includes(query));
+  if (byId) return id === byId[1];
+  if (/^\d+$/.test(query) && id === query) return true;
+  return [item.originalTitle,item.translatedTitle,item.title,...(item.members||[]).flatMap(work=>[work.title,work.originalTitle])]
+    .some(title => normalizeShelfSearch(title).includes(query));
 }
 function paintSavedControls() {
   $$('[data-shelf-id]').forEach(button => { const item = savedSeries.get(button.dataset.shelfId), action = button.dataset.shelfAction; paintShelfStatus(button,action,item?.[action] || (action==='watched'&&Object.keys(item?.seasonCompletions || {}).length),item?.originalTitle || item?.title || ''); });
-  $$('[data-movie-save]').forEach(button => { button.textContent = movieFavorites.has(button.dataset.movieSave) ? '★ 已收藏' : '☆ 收藏'; button.setAttribute('aria-pressed',String(movieFavorites.has(button.dataset.movieSave))); });
+  $$('[data-movie-save]').forEach(button => { const yes=!!movieFavorites.get(button.dataset.movieSave)?.favorite;button.textContent=yes?'★ 已收藏':'☆ 收藏';button.setAttribute('aria-pressed',String(yes)); });
 }
 function scheduleShelfRefresh() { clearTimeout(shelfRefreshTimer); shelfRefreshTimer = setTimeout(loadShelf, 1500); }
 let progressEditingId = null;
@@ -485,15 +526,57 @@ function miniAction(text, run) {
   button.type = 'button';button.className = 'mini-button';button.textContent = text;button.onclick = run;
   return button;
 }
+async function updateOtherShelf(item, action, enabled, button) {
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+    if(item.kind==='collection'){
+      const reply=await api('/api/shelf/collections',{id:item.id,action,enabled});
+      applyCollections(reply.items);
+    } else {
+      const reply=await api('/api/work/favorites',{
+        id:String(item.id), action, enabled, title:item.title, year:item.year,
+        posterPath:item.posterPath || item.poster_path || item.poster,
+        backdropPath:item.backdropPath || item.backdrop_path || item.backdrop,
+        originalTitle:item.originalTitle || item.original_title
+      });
+      movieFavorites=new Map(reply.items.map(row=>[String(row.id),row]));
+      renderShelf([...savedSeries.values()]);
+      if(detail.open && editionDetailItem?.kind==='movie' && editionDetailItem.id===String(item.id)){
+        setDetailFavorite(editionDetailItem);
+        $('#work-detail-track').replaceChildren(otherShelfActions(editionDetailItem));
+      }
+    }
+    toast(action==='archive'?'已归档':action==='restore'?'已恢复':'观看状态已更新');
+  }catch(error){toast(error.message,true);}
+  finally{button.disabled=false;}
+}
+function otherShelfActions(item){
+  const states=item.kind==='collection'?collectionItems:movieFavorites;
+  const saved=states.get(String(item.id))||{};
+  const host=document.createElement('div');host.className='movie-shelf-actions';
+  for(const action of ['queued','watching','watched','dropped']){
+    const {icon,label}=shelfStatusTypes[action], enabled=!!saved[action];
+    const b=miniAction(icon,()=>updateOtherShelf(item,action,!enabled,b));
+    b.title=enabled?'取消'+label:label;b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(enabled));
+    host.append(b);
+  }
+  if(saved.id){
+    const b=miniAction(saved.shelfHidden?'↩️':'📦',()=>updateOtherShelf(item,saved.shelfHidden?'restore':'archive',true,b));
+    b.title=saved.shelfHidden?'恢复':'归档';b.setAttribute('aria-label',b.title);host.append(b);
+  }
+  return host;
+}
 function editionCoverCard(item) {
   const series = item.kind === 'tv';
+  const collection = item.kind === 'collection';
   const hasProgress = series && item.season !== undefined && item.episode !== undefined;
   const card = document.createElement('article');
   card.className = 'cover-card' + (series ? ' series-cinema' : '') + (hasProgress ? ' series-has-progress' : '');
   const name = item.originalTitle || item.title || item.translatedTitle || ('TMDb ' + item.id);
   const open = document.createElement('button');open.className = 'cover-card-open';open.type = 'button';
   open.dataset.workkey = item.kind + ':' + item.id;
-  open.onclick = () => openEditionDetail({...item,title:name},open);
+  open.onclick = () => collection ? collectionUI?.show(item) : openEditionDetail({...item,title:name},open);
   const frame = document.createElement('span');frame.className = 'cover-banner';frame.setAttribute('aria-hidden','true');
   const addCover = (backdrop) => {
     const path = backdrop ? editionImage(item.backdropPath || item.backdrop,'w780') : editionImage(item.posterPath || item.poster,'w154');
@@ -514,7 +597,8 @@ function editionCoverCard(item) {
     logo.src=logoUrl;title.append(logo);
   }
   const meta = document.createElement('small');meta.className='cover-meta';
-  meta.textContent = [item.year, series && item.rating > 0 ? `TMDb ${Number(item.rating).toFixed(1)}` : series ? '剧集' : '电影'].filter(Boolean).join(' · ');
+  meta.textContent = collection ? `${item.source==='tmdb'?'TMDb 合集':'自定义合集'} · ${item.members?.length || 0} 部`
+    : [item.year, series && item.rating > 0 ? `TMDb ${Number(item.rating).toFixed(1)}` : series ? '剧集' : '电影'].filter(Boolean).join(' · ');
   open.append(frame,title);
   if (series && item.translatedTitle && item.translatedTitle !== name) {
     const translated = document.createElement('span');translated.className='cover-translated';translated.textContent=item.translatedTitle;open.append(translated);
@@ -542,12 +626,12 @@ function editionCoverCard(item) {
     ...(item.dropped ? ['已弃看'] : []),
     ...(item.shelfHidden ? ['已归档'] : []),
     ...(item.watching ? ['在看'] : []), ...(item.queued ? ['待看'] : []),
-    ...(item.watched ? ['全剧已看'] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
+    ...(item.watched ? [series?'全剧已看':'已看'+(item.watchedDate?' · '+item.watchedDate:'')] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
     ...(item.favorite ? ['已收藏'] : []),
   ];
   const state = document.createElement('span');state.className='cover-status';state.textContent=statuses.join(' · ') || '未标记观看';
   tools.append(state);
-  const favorite = miniAction(item.favorite ? '★' : '☆',() => editionFavorite(item,favorite));
+  const favorite = miniAction(item.favorite ? '★' : '☆',() => collection ? updateOtherShelf(item,'favorite',!item.favorite,favorite) : editionFavorite(item,favorite));
   favorite.setAttribute('aria-label', item.favorite ? '取消收藏' : '收藏');
   favorite.title=item.favorite?'取消收藏':'收藏';
   favorite.setAttribute('aria-pressed',String(!!item.favorite));
@@ -580,7 +664,7 @@ function editionCoverCard(item) {
                    favorite);
     tools.append(actions);
   } else {
-    tools.append(favorite);
+    tools.append(otherShelfActions(item),favorite);
   }
   card.append(open,tools);
   if (hasProgress) {
@@ -589,7 +673,7 @@ function editionCoverCard(item) {
   return card;
 }
 function editionFavorite(item, button, allowUndo = true) {
-  const enabled = item.kind === 'movie' ? !movieFavorites.has(String(item.id)) : !savedSeries.get(String(item.id))?.favorite;
+  const enabled = item.kind === 'movie' ? !movieFavorites.get(String(item.id))?.favorite : !savedSeries.get(String(item.id))?.favorite;
   return setEditionFavorite(item,enabled,button,allowUndo);
 }
 async function setEditionFavorite(item, enabled, button, allowUndo) {
@@ -619,7 +703,7 @@ async function setEditionFavorite(item, enabled, button, allowUndo) {
 }
 function setDetailFavorite(item) {
   const button = $('#work-detail-save');
-  const selected = item.kind === 'movie' ? movieFavorites.has(String(item.id)) : !!savedSeries.get(String(item.id))?.favorite;
+  const selected = item.kind === 'movie' ? !!movieFavorites.get(String(item.id))?.favorite : !!savedSeries.get(String(item.id))?.favorite;
   button.disabled = item.kind === 'movie' && !movieFavoritesLoaded;
   button.textContent = selected ? '取消收藏' : '收藏';
   button.setAttribute('aria-pressed',String(selected));
@@ -666,7 +750,7 @@ function openEditionDetail(input, opener) {
     states.querySelector('[data-shelf-action="favorite"]')?.remove();
     track.append(states);
     if (savedSeries.has(id)) track.append(miniAction('录入进度',() => { detail.close(); openProgressDialog(id); }));
-  }
+  } else track.append(otherShelfActions(item));
   setDetailFavorite(item);
   const resources = $('#work-detail-resources');
   globalThis.NamerStudio?.configureVersions({api,kind,id,label:providerLabel,enabled:false});
@@ -1747,7 +1831,7 @@ setInterval(checkHealth,60000);
 $('#namer-utilities').addEventListener('toggle', () => {
   if ($('#namer-utilities').open) { loadLitepanChanges(); loadHandoffInbox(); }
 });
-$('#shelf-reload').addEventListener('click', loadShelf);
+$('#shelf-reload').addEventListener('click', () => shelfKind==='collection'?loadCollections():shelfKind==='movie'?loadMovieFavorites():loadShelf());
 $('#progress-cancel').addEventListener('click', () => $('#progress-dialog').close());
 $('#progress-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -1793,6 +1877,15 @@ $('#watched-remove').addEventListener('click', () => {
   const scope=$('#watched-scope').value;
   if (watchRecord(watchedEditingId,scope) && confirm(`🗑 移除「${completionLabel(scope===''?null:Number(scope))}」的完看日期和评分？其他季与收藏不受影响。`)) return saveWatchRecord(false);
 });
+collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail});
+$$('[data-shelf-kind]').forEach(button=>button.addEventListener('click',()=>{
+  const target=button.dataset.shelfKind;
+  if(!Object.hasOwn(filtersByKind,target))return;
+  filtersByKind[shelfKind]=shelfFilter;
+  shelfKind=target;shelfFilter=filtersByKind[target];
+  renderShelf([...savedSeries.values()]);
+  if(target==='collection'&&!collectionsLoaded)loadCollections();
+}));
 $$('[data-shelf-filter]').forEach(button => button.addEventListener('click', () => { shelfFilter = button.dataset.shelfFilter; renderShelf([...savedSeries.values()]); }));
 loadShelf();
 loadMovieFavorites();

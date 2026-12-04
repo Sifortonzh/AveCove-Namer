@@ -503,8 +503,8 @@ class App:
         return self.series_shelf.path.with_name('movie-favorites.json')
 
     def movie_favorites(self, payload=None):
-        from .dashboard import _path_art
         from .directory_index import write_private_json
+        from .shelf_types import movie_state
         path = self._movie_favorites_path()
         with self._namer_completed_lock:
             try:
@@ -512,23 +512,49 @@ class App:
             except FileNotFoundError:
                 rows = {}
             if payload is not None:
-                ident = str(payload.get('id') or '')
-                if not re.fullmatch(r'[1-9][0-9]{0,8}', ident) or type(payload.get('enabled')) is not bool:
-                    raise ValueError('无效的电影收藏请求')
-                if payload['enabled']:
-                    if len(rows) >= 1000 and ident not in rows:
-                        raise ValueError('电影收藏已满')
-                    old = rows.get(ident,{})
-                    rows[ident] = {'id':ident,'kind':'movie','favorite':True,'updatedAt':int(time.time()),
-                                   'title':str(payload.get('title') or old.get('title') or 'TMDb ' + ident)[:240],
-                                   'originalTitle':str(payload.get('originalTitle') or old.get('originalTitle') or '')[:240],
-                                   'year':str(payload.get('year') or old.get('year') or '')[:4],
-                                   'posterPath':_path_art(payload.get('posterPath') or old.get('posterPath')),
-                                   'backdropPath':_path_art(payload.get('backdropPath') or old.get('backdropPath'))}
-                else:
-                    rows.pop(ident,None)
+                movie_state(rows,payload)
                 write_private_json(path,rows)
-        return {'items':sorted(rows.values(),key=lambda row:-row['updatedAt'])}
+        return {'items':sorted(rows.values(),key=lambda row:-row.get('updatedAt',0))}
+
+    def search_shelf_collections(self, payload):
+        from .shelf_types import ID, official_summary
+        query = str(payload.get('query') or '').strip()
+        if not query or len(query)>120:
+            raise ValueError('请输入合集名或 TMDb 合集编号')
+        client = self.tmdb()
+        results = [client.collection(int(query))] if ID.fullmatch(query) else client.collection_search(query)
+        return {'items':[official_summary(row) for row in results
+                         if isinstance(row,dict) and ID.fullmatch(str(row.get('id') or ''))]}
+
+    def shelf_collections(self, payload=None):
+        from .directory_index import write_private_json
+        from .shelf_types import collection_edit, media_id, member, official_collection
+        path = self.series_shelf.path.with_name('collections-shelf.json')
+        action = (payload or {}).get('action')
+        prepared = None
+        if action == 'import':
+            expected = media_id(payload.get('tmdbId'))
+            prepared = official_collection(self.tmdb().collection(int(expected)))
+            if prepared['tmdbId'] != expected:
+                raise ValueError('TMDb 返回了不同的合集编号')
+        if action == 'add':
+            ident = media_id(payload.get('mediaId'))
+            kind = payload.get('kind')
+            if kind not in {'movie','tv'}:
+                raise ValueError('请选择电影或剧集')
+            prepared = member(kind, self.tmdb().details(int(ident),kind,'zh-CN'))
+            if prepared['id'] != ident:
+                raise ValueError('TMDb 返回了不同的作品编号')
+        changed = None
+        with self._namer_completed_lock:
+            try:
+                rows = json.loads(path.read_text(encoding='utf-8'))
+            except FileNotFoundError:
+                rows = {}
+            if payload is not None:
+                changed = collection_edit(rows,payload,prepared)
+                write_private_json(path,rows)
+        return {'items':sorted(rows.values(),key=lambda row:-row.get('updatedAt',0)), 'changedId':changed}
 
     def work_detail(self, query: dict[str, list[str]]) -> dict[str, Any]:
         kind, ident = query.get('kind', [''])[0], query.get('id', [''])[0]
@@ -2696,6 +2722,9 @@ def handler_factory(app: App):
                 if path == '/api/work/favorites':
                     self.json_response(HTTPStatus.OK, app.movie_favorites())
                     return
+                if path == '/api/shelf/collections':
+                    self.json_response(HTTPStatus.OK, app.shelf_collections())
+                    return
                 if path == '/api/library/scopes':
                     self.json_response(HTTPStatus.OK, {'scopes':app.directory_scopes()})
                     return
@@ -2778,6 +2807,8 @@ def handler_factory(app: App):
                     "/api/library/rescan": app.directory_rescan,
                     "/api/library/verify": app.confirm_indexed_resource,
                     "/api/work/favorites": app.movie_favorites,
+                    "/api/shelf/collections": app.shelf_collections,
+                    "/api/shelf/collections/search": app.search_shelf_collections,
                     "/api/automation": app.set_automation,
                     "/api/namer/plan": app.create_plan,
                     "/api/namer/plan/review": app.review_namer_plan,

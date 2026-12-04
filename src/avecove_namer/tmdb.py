@@ -265,6 +265,9 @@ class TMDBClient:
             raise TMDBError("合集编号必须是正整数")
         return self._get(f"/collection/{collection_id}", {"language": "zh-CN"})
 
+    def collection_search(self, query):
+        return self._get('/search/collection', {'query':query, 'language':'zh-CN', 'include_adult':'false'}).get('results',[])[:10]
+
     def resolve_title(self, tmdb_id: int, kind: str, style: str = "auto") -> dict[str, object]:
         if style not in {"auto", "english", "chinese", "original", "bilingual"}:
             raise TMDBError("Unsupported TMDB title style")

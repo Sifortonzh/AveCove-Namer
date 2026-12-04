@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="edition.css?v=1.1.1">
   <link rel="stylesheet" href="subtitle-groups.css?v=1">
   <link rel="stylesheet" href="studio.css?v=1.1.1">
+  <link rel="stylesheet" href="shelf-types.css?v=1">
 </head>
 <body>
   <div class="shell">
@@ -130,16 +131,23 @@
             </div>
           </div>
           <label class="shelf-search" id="shelf-search-field" for="shelf-search" hidden><span class="sr-only">搜索收藏</span><input type="search" id="shelf-search" placeholder="片名或 TMDb ID" autocomplete="off"></label>
-          <div class="shelf-filters" role="group" aria-label="筛选剧集与观看时间线">
+          <div class="shelf-kind-groups" role="group" aria-label="影视类别">
+            <button type="button" data-shelf-kind="tv" aria-pressed="true"><span aria-hidden="true">📺</span><strong>剧集</strong></button>
+            <button type="button" data-shelf-kind="movie" aria-pressed="false"><span aria-hidden="true">🎬</span><strong>电影</strong></button>
+            <button type="button" data-shelf-kind="collection" aria-pressed="false"><span aria-hidden="true">🗂️</span><strong>合集</strong></button>
+          </div>
+          <div class="shelf-filters" role="group" aria-label="筛选观看状态">
             <button type="button" class="mini-button" data-shelf-filter="all" aria-pressed="true">全部</button>
             <button type="button" class="mini-button" data-shelf-filter="queued" aria-pressed="false">🕒 待看</button>
             <button type="button" class="mini-button" data-shelf-filter="watching" aria-pressed="false">👀 在看</button>
             <button type="button" class="mini-button" data-shelf-filter="favorite" aria-pressed="false">🌟 收藏</button>
-            <button type="button" class="mini-button" data-shelf-filter="movie" aria-pressed="false">电影</button>
             <button type="button" class="mini-button" data-shelf-filter="episodes" aria-pressed="false">🔖 单集</button>
             <button type="button" class="mini-button" data-shelf-filter="watched" aria-pressed="false">✅ 已看</button>
             <button type="button" class="mini-button" data-shelf-filter="dropped" aria-pressed="false">⏹️ 弃看</button>
             <button type="button" class="mini-button" data-shelf-filter="archived" aria-pressed="false">📦 归档</button>
+          </div>
+          <div class="shelf-collection-tools" id="shelf-collection-tools" hidden>
+            <button type="button" class="mini-button" id="open-collection-dialog">＋ 添加合集</button>
           </div>
           <div id="series-shelf-list" aria-live="polite">正在读取…</div>
         </section>
@@ -274,10 +282,23 @@
       <p class="meta" id="recap-export-status" role="status">海报仅含统计，不公开片名、观看日期或网盘路径。</p>
     </div>
   </dialog>
+  <dialog id="shelf-collection-dialog" class="studio-recap collection-dialog" aria-labelledby="collection-dialog-heading">
+    <header class="recap-head"><h2 id="collection-dialog-heading">添加合集</h2><form method="dialog"><button class="mini-button" type="submit" aria-label="关闭合集">✕</button></form></header>
+    <div class="recap-body">
+      <p id="collection-feedback" role="status"></p>
+      <div id="collection-create">
+        <form class="collection-form" id="collection-tmdb-search"><label>TMDb 官方合集<input id="collection-query" type="search" placeholder="例如：哈利·波特，或合集 ID" required maxlength="120"></label><button class="mini-button" type="submit">搜索</button></form>
+        <div id="collection-search-results" aria-live="polite"></div>
+        <form class="collection-form" id="collection-create-custom"><label>自定义合集<input id="collection-custom-name" type="text" placeholder="输入合集名称" required maxlength="120"></label><button class="mini-button" type="submit">新建</button></form>
+      </div>
+      <div id="collection-edit" hidden></div>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="home.js?v=1.1.1" defer></script>
   <script src="subtitle-groups.js?v=1" defer></script>
   <script src="studio.js?v=1.1.1" defer></script>
-  <script src="app.js?v=1.1.1" defer></script>
+  <script src="shelf-collections.js?v=1" defer></script>
+  <script src="app.js?v=1.1.2" defer></script>
 </body>
 </html>
