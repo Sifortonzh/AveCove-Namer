@@ -1,5 +1,5 @@
 'use strict';
-globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,notice}) => {
+globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,notice}) => {
   const get=id=>document.getElementById(id);
   const make=(tag,text,css)=>{
     const node=document.createElement(tag);
@@ -9,7 +9,7 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,notice}) =
   };
   const dialog=get('shelf-collection-dialog'), create=get('collection-create'), edit=get('collection-edit');
   const feedback=get('collection-feedback'), results=get('collection-search-results');
-  let revision=0, viewId='', progressRows=[];
+  let revision=0, viewId='', progressRows=[], completion=null;
   const button=(text,run,type='button')=>{
     const node=make('button',text,'mini-button');node.type=type;
     if(run)node.onclick=run;
@@ -21,7 +21,7 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,notice}) =
     label.append(input);return {label,input};
   }
   function newCollection(){
-    ++revision;viewId='';progressRows=[];
+    ++revision;viewId='';progressRows=[];completion=null;
     get('collection-dialog-heading').textContent='添加合集';
     create.hidden=false;edit.hidden=true;feedback.textContent='';
     results.replaceChildren();
@@ -48,6 +48,8 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,notice}) =
     get('collection-dialog-heading').textContent=row.title;
     feedback.textContent='';create.hidden=true;edit.hidden=false;edit.replaceChildren();
     edit.append(make('p',(row.source==='tmdb'?'TMDb 官方合集':'自定义合集')+' · '+row.members.length+' 部','meta'));
+    const summary=make('div',null,'collection-completion');
+    completion=[summary,row];edit.append(summary);
     if(row.overview) edit.append(make('p',row.overview));
     if(row.source==='tmdb'){
       const link=make('a','在 TMDb 查看','mini-button');
@@ -88,10 +90,12 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,notice}) =
     refresh();
   }
   function refresh(){
-    if(dialog.open)for(const [host,work] of progressRows)paintProgress(host,work);
+    if(!dialog.open)return;
+    if(completion)paintCompletion(...completion);
+    for(const [host,work] of progressRows)paintProgress(host,work);
   }
   async function pick(work){
-    const rev=++revision; viewId='pick'; progressRows=[];
+    const rev=++revision; viewId='pick'; progressRows=[];completion=null;
     get('collection-dialog-heading').textContent='加入自定义合集';
     create.hidden=true;edit.hidden=false;edit.replaceChildren();
     feedback.textContent='正在读取合集…';
@@ -131,6 +135,6 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,notice}) =
     event.preventDefault();
     save({action:'create',title:get('collection-custom-name').value},event.submitter || event.currentTarget.querySelector('button'));
   };
-  dialog.addEventListener('close',()=>{++revision;viewId='';progressRows=[];});
+  dialog.addEventListener('close',()=>{++revision;viewId='';progressRows=[];completion=null;});
   return {show,pick,refresh};
 };

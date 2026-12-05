@@ -6,9 +6,11 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.1.4
+## Current release: 1.1.5
 
 My Library separates TV, movies, and collections, with scoped filters and support for both TMDb and custom collections. Select a broadcaster logo on a series card or detail to filter the local TV shelf.
+
+Season and full-series progress use separate gradient tile grids. Collection cards and details count members marked fully watched.
 
 Arrival Radar verifies completed transfer notices, Version Comparison explains existing labels, and Watch Recap exports a private aggregate-only PNG from local watch history.
 

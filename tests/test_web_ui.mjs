@@ -150,8 +150,17 @@ assert.equal(vm.runInContext('onSeriesShelf({watched:true,watching:true})',conte
 assert.equal(vm.runInContext('onSeriesShelf({watched:true,shelfRestored:true})',context),true);
 const progressFixture='{season:2,episode:3,episode_count:18,seasons:[{number:0,episode_count:2},{number:1,episode_count:10},{number:2,episode_count:8}]}';
 assert.equal(vm.runInContext(`seriesProgress(${progressFixture}).cumulative`,context),13);
-assert.match(vm.runInContext(`progressMarkup(${progressFixture})`,context),/value="3" max="8"/);
-assert.match(vm.runInContext(`progressMarkup(${progressFixture})`,context),/value="13" max="18"/);
+const heatmap = vm.runInContext(`progressMarkup(${progressFixture})`,context);
+assert.match(heatmap,/aria-label="本季 · 3\/8"/);
+assert.match(heatmap,/aria-label="全剧 · 13\/18"/);
+assert.equal((heatmap.match(/class="heatmap-tile/g)||[]).length,26);
+assert.equal((heatmap.match(/is-filled/g)||[]).length,16);
+assert.match(heatmap,/--heat-tone:0%.*--heat-tone:14%.*--heat-tone:29%/);
+assert.doesNotMatch(heatmap,/<progress/);
+const longHeatmap = vm.runInContext('heatmapRow({label:"全剧",value:91,total:300,style:"total",limit:32})',context);
+assert.match(longHeatmap,/91\/300（多集或多部合并为一格）/);
+assert.equal((longHeatmap.match(/class="heatmap-tile/g)||[]).length,32);
+assert.equal((longHeatmap.match(/is-partial/g)||[]).length,1);
 assert.equal(vm.runInContext('seriesProgress({season:0,episode:1,episode_count:18}).cumulative',context),null);
 assert.equal(vm.runInContext('seriesProgress({season:3,episode:1,episode_count:18,seasons:[]}).cumulative',context),null);
 const overflowProgress=vm.runInContext('progressMarkup({season:2,episode:8,episode_count:26,seasons:[{number:1,episode_count:65},{number:2,episode_count:6}]})',context);
@@ -356,10 +365,20 @@ assert.equal(movieCard.children[0].children[1].children.length,1,'Movie cards do
 const storedProgressCard = vm.runInContext(`editionCoverCard({
 id:'1399',kind:'tv',title:'Series', season:2,episode:3,seasons:[{number:1,episode_count:5},{number:2,episode_count:8}],episode_count:18
 })`,context);
-assert.match(storedProgressCard.children[2].innerHTML,/progress-season[\s\S]*value="3" max="8"[\s\S]*progress-total[\s\S]*value="8" max="18"/);
+assert.match(storedProgressCard.children[2].innerHTML,/progress-season[\s\S]*本季 · 3\/8[\s\S]*progress-total[\s\S]*全剧 · 8\/18/);
 const iconActions = storedProgressCard.children[1].children.at(-1).children;
 assert.ok(iconActions.some(action=>action.getAttribute('aria-label')==='录入观看进度' && action.textContent==='✏️'));
 assert.ok(iconActions.some(action=>action.getAttribute('aria-label')==='归档' && action.textContent==='📦'));
+const collectionProgress = vm.runInContext(`
+  progressCollection={members:[{kind:'tv',id:'1'},{kind:'movie',id:'1'},{kind:'tv',id:'2'},{kind:'tv',id:'1'}]};
+  savedSeries=new Map([['1',{watched:true,shelfHidden:true}],['2',{seasonCompletions:{1:{watchedDate:'2026-01-01'}}}]]);
+  movieFavorites=new Map([['1',{watched:false}]]);
+  seriesShelfLoaded=true; movieFavoritesLoaded=true;
+  JSON.stringify(collectionWatchProgress(progressCollection))
+`,context);
+assert.deepEqual(JSON.parse(collectionProgress),{total:3,watched:1});
+assert.match(vm.runInContext(`movieFavorites.get('1').watched=true; const watchBadge=document.createElement('div');paintCollectionCompletion(watchBadge,progressCollection); watchBadge.innerHTML`,context),/已看 · 2\/3/);
+assert.equal(vm.runInContext('movieFavoritesLoaded=false;collectionWatchProgress(progressCollection).watched',context),null);
 vm.runInContext(`renderShelf([
   {id:'1399',title:'Example',networks:[{id:49,name:'HBO',logoPath:'/hbo.png'}]},
   {id:'892',title:'Other',networks:[{id:21,name:'Netflix'}]},

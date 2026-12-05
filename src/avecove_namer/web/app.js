@@ -4,6 +4,7 @@ const titles = { home: 'AveCove Namer', tmdb: '检索', namer: '网盘', shelf: 
 let mediaKind = 'tv';
 let lastSourceData = null;
 let savedSeries = new Map();
+let seriesShelfLoaded = false;
 let shelfFilter = 'all';
 let shelfKind = 'tv';
 let shelfNetwork = null, shelfMetadataPending = false;
@@ -155,17 +156,30 @@ function seriesProgress(item) {
   }
   return {season:hasSeason?season:null,current:valid?current:null,seasonTotal,total,cumulative};
 }
+function heatmapRow({label,value,total,style,limit}) {
+  const valid=Number.isSafeInteger(value)&&Number.isSafeInteger(total)&&total>0&&value>=0&&value<=total;
+  const shown=total!==null&&value>total?'—':value??'—';
+  const heading=`${label} · ${shown}/${total??'—'}`;
+  let grid='<span class="progress-unknown">—</span>';
+  if(valid){
+    const cells=Math.min(total,limit);
+    const tiles=Array.from({length:cells},(_,i)=>{
+      const start=Math.floor(i*total/cells), end=Math.floor((i+1)*total/cells);
+      const level=value>=end?' is-filled':value<=start?'':' is-partial';
+      const tone=Math.round(100*(cells===1?1:i/(cells-1)));
+      return `<span class="heatmap-tile${level}"${level?` style="--heat-tone:${tone}%"`:''}></span>`;
+    }).join('');
+    const description=heading+(total>cells?'（多集或多部合并为一格）':'');
+    grid=`<span class="watch-heatmap" role="img" aria-label="${escapeHtml(description)}" title="${escapeHtml(description)}">${tiles}</span>`;
+  }
+  return `<div class="shelf-progress-row progress-${style}"><span title="${escapeHtml(heading)}">${label}<b>${shown}/${total??'—'}</b></span>${grid}</div>`;
+}
 function progressMarkup(item) {
-  const p=seriesProgress(item), bars=[
-    {label:p.season===0?'特别篇':'本季',value:p.current,total:p.seasonTotal,style:'season'},
-    {label:'全剧',value:p.cumulative,total:p.total,style:'total'},
+  const p=seriesProgress(item), rows=[
+    {label:p.season===0?'特别篇':'本季',value:p.current,total:p.seasonTotal,style:'season',limit:16},
+    {label:'全剧',value:p.cumulative,total:p.total,style:'total',limit:32},
   ];
-  return '<div class="shelf-progress-bars">'+bars.map(b=>{
-    const valid=b.value!==null&&b.total!==null&&b.value<=b.total;
-    const shown=b.total!==null&&b.value>b.total?'—':b.value??'—';
-    const label=`${b.label} · ${shown}/${b.total??'—'}`;
-    return `<div class="shelf-progress-row progress-${b.style}"><span title="${escapeHtml(label)}">${b.label}<b>${shown}/${b.total??'—'}</b></span>${valid?`<div class="progress-track"><progress value="${b.value}" max="${b.total}" aria-label="${escapeHtml(label)}"></progress></div>`:'<span class="progress-unknown" title="暂无完整集数或进度超出 TMDb 记录">—</span>'}</div>`;
-  }).join('')+'</div>';
+  return '<div class="shelf-progress-bars">'+rows.map(heatmapRow).join('')+'</div>';
 }
 function workNetworks(item) {
   return Array.isArray(item?.networks) ? item.networks.filter(network=>Number.isSafeInteger(network?.id)&&network.id>0&&network.name) : [];
@@ -431,8 +445,8 @@ async function archiveShelfItem(id, restore = false) {
 }
 async function loadShelf() {
   clearTimeout(shelfRefreshTimer);
-  try { const data = await api('/api/tmdb/shelf'); shelfMetadataPending=!!data.artwork_pending; renderShelf(data.items); if (shelfMetadataPending) scheduleShelfRefresh(); }
-  catch (error) { $('#series-shelf-list').textContent = `收藏读取失败：${error.message}`; }
+  try { const data = await api('/api/tmdb/shelf'); seriesShelfLoaded=true; shelfMetadataPending=!!data.artwork_pending; renderShelf(data.items); if (shelfMetadataPending) scheduleShelfRefresh(); }
+  catch (error) { if(shelfKind==='tv')$('#series-shelf-list').textContent = `收藏读取失败：${error.message}`; }
 }
 const namerQueue = new Map();
 let namerBatchPlans = [];
@@ -602,8 +616,22 @@ function collectionPickButton(item){
   button.title='加入自定义合集';button.setAttribute('aria-label',button.title);
   return button;
 }
+function memberWatchRecord(work){
+  return (work.kind==='tv'?savedSeries:movieFavorites).get(String(work.id));
+}
+function collectionWatchProgress(item){
+  const unique=new Map((item.members||[]).map(work=>[work.kind+':'+work.id,work]));
+  const members=[...unique.values()];
+  const ready=members.every(work=>work.kind==='tv'?seriesShelfLoaded:movieFavoritesLoaded);
+  return {total:members.length, watched:ready?members.filter(work=>memberWatchRecord(work)?.watched===true).length:null};
+}
+function paintCollectionCompletion(host,item){
+  const {total,watched}=collectionWatchProgress(item);
+  host.hidden=!total;
+  host.innerHTML=total?heatmapRow({label:'已看',value:watched,total,style:'collection',limit:24}):'';
+}
 function paintCollectionProgress(host,work){
-  const current=(work.kind==='tv'?savedSeries:movieFavorites).get(String(work.id))||{};
+  const current=memberWatchRecord(work)||{};
   const label=document.createElement('span');label.className='meta';
   label.textContent=current.watched?'已看':current.episode!=null?`S${String(current.season??0).padStart(2,'0')}E${String(current.episode).padStart(2,'0')}`
     :current.watching?'在看':current.queued?'待看':'未记录';
@@ -727,6 +755,10 @@ function editionCoverCard(item) {
   }
   const tools = document.createElement('div');tools.className='cover-card-tools';
   if(series)addNetworkButtons(tools,item);
+  if(collection){
+    const summary=document.createElement('div');summary.className='collection-completion';
+    paintCollectionCompletion(summary,item);tools.append(summary);
+  }
   const statuses = [
     ...(item.dropped ? ['已弃看'] : []),
     ...(item.shelfHidden ? ['已归档'] : []),
@@ -1995,7 +2027,7 @@ $('#watched-remove').addEventListener('click', () => {
   const scope=$('#watched-scope').value;
   if (watchRecord(watchedEditingId,scope) && confirm(`🗑 移除「${completionLabel(scope===''?null:Number(scope))}」的完看日期和评分？其他季与收藏不受影响。`)) return saveWatchRecord(false);
 });
-collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,notice:toast});
+collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,notice:toast});
 $$('[data-shelf-kind]').forEach(button=>button.addEventListener('click',()=>{
   const target=button.dataset.shelfKind;
   if(!Object.hasOwn(filtersByKind,target))return;

@@ -1,5 +1,11 @@
 # Namer 2026-11-01 update
 
+## 2026-12-05: 1.1.5 watch heatmaps and collection totals
+
+- Use progressively stronger purple and blue square tiles for season and series progress. Group episodes for long runs while retaining the exact ratios and keeping existing right/bottom card lanes and inline collection layouts.
+- Collection cards and dialogs derive complete member counts from existing TV/movie shelf records, independent of IDs reused across media kinds. Partial seasons are not full-series completions. No data migration; platform images keep their original colors and use a frosted backing.
+- Verify with Python/JS checks and WebKit sample data; ship only after successful CI and release guard. Confirm the public hash and mark these Notes tasks only when live.
+
 ## 2026-12-05: 1.1.4 collection progress and broadcaster filters
 
 - Collection progress stays inside each member; card progress keeps its right and bottom lanes. Inconsistent reported episode totals no longer show a numerator greater than the denominator. Saved progress itself is unchanged.

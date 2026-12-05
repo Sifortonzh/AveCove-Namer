@@ -134,7 +134,6 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .cover-more > summary { cursor:pointer; color:var(--text); padding:7px 3px; }
 .cover-more[open] { flex-basis:100%; }
 .cover-more .actions { flex-wrap:wrap; }
-.cover-progress .shelf-progress-row { position:static; width:100%; }
 .series-cinema { position:relative; isolation:isolate; background:#161e27; color:#eef3f7; min-height:276px; }
 .series-cinema .cover-banner { position:absolute; inset:0; height:auto; z-index:-1; pointer-events:none; background:none; }
 .series-cinema .cover-banner::after { content:""; position:absolute; inset:0;
@@ -191,7 +190,7 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .series-cinema .cover-icon-actions .mini-button { width:40px; min-width:40px; min-height:40px; padding:3px;
   font-size:17px; background:#202b37; color:#eef3f7; border-color:#435060; }
 .series-cinema .cover-icon-actions .mini-button[aria-pressed="true"] { border-color:#b8a8e6; background:#313249; color:#f7dc83; }
-.series-has-progress { padding-bottom:39px; }
+.series-has-progress { padding-bottom:58px; }
 .series-has-progress .cover-card-open,.series-has-progress .cover-card-tools { padding-inline-end:57px; }
 .series-card-progress { --line:rgb(225 236 255 / .23); }
 .series-card-progress .shelf-progress-row>span:first-child { font-size:0; color:#e3eaf2; }
