@@ -387,9 +387,13 @@ vm.runInContext(`renderShelf([
 ]);`,context);
 const logoButton=element('#series-shelf-list').children[0].children[1].children[0].children[0];
 assert.match(logoButton.getAttribute('aria-label'),/HBO/);
-assert.match(logoButton.children[1].src,/\/w92\/hbo.png$/);
-logoButton.children[1].onload();assert.equal(logoButton.children[0].hidden,true);
-logoButton.children[1].remove=()=>{};logoButton.children[1].onerror();assert.equal(logoButton.children[0].hidden,false);
+const platformImage=logoButton.children[0];
+assert.match(platformImage.src,/^\/media-tools\/api\/tmdb\/network-logo\?path=%2Fhbo\.png$/);
+assert.notEqual(platformImage.hidden,true,'A lazy logo must be visible to start loading');
+assert.equal(logoButton.children.length,1,'Names are accessible labels, not visible substitutes');
+platformImage.remove=()=>logoButton.removeChild(platformImage);
+platformImage.onerror();assert.match(platformImage.src,/\/w154\/hbo\.png$/);
+platformImage.onerror();assert.equal(logoButton.children[0].className,'network-logo-placeholder');
 logoButton.onclick({stopPropagation(){}});
 assert.equal(element('#shelf-network-filter').hidden,false);
 assert.match(element('#shelf-network-label').textContent,/HBO · 2 部/);

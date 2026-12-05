@@ -6,6 +6,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import lru_cache
 
 
 def ranked_images(images: list[dict[str, object]], limit: int = 5) -> list[dict[str, object]]:
@@ -32,6 +33,25 @@ def ranked_images(images: list[dict[str, object]], limit: int = 5) -> list[dict[
 
 class TMDBError(RuntimeError):
     pass
+
+
+@lru_cache(maxsize=96)
+def network_logo(file_path: str) -> tuple[bytes, str]:
+    """Serve small, immutable TMDb logo assets from the app's own origin."""
+    if not re.fullmatch(r'/[A-Za-z0-9_-]{1,128}\.(?:jpg|png|webp)', file_path):
+        raise ValueError('平台 Logo 路径无效')
+    upstream = urllib.request.Request('https://image.tmdb.org/t/p/w154' + file_path,
+                                      headers={'User-Agent': 'AveCove-Namer/1.0'})
+    limit = 256 * 1024
+    try:
+        with urllib.request.urlopen(upstream, timeout=5) as response:
+            kind = response.headers.get_content_type()
+            data = response.read(limit + 1)
+    except (OSError, urllib.error.URLError) as exc:
+        raise TMDBError('平台 Logo 暂不可用') from exc
+    if kind not in {'image/png', 'image/jpeg', 'image/webp'} or not 0 < len(data) <= limit:
+        raise TMDBError('平台 Logo 格式或大小无效')
+    return data, kind
 
 
 def source_language_posters(images, original_language, limit=5):

@@ -1,5 +1,10 @@
 # Namer 2026-11-01 update
 
+## 2026-12-05: 1.1.7 broadcaster artwork
+
+- Earlier cards hid images while waiting for lazy loading. Use visible real TMDb logo images from a size-limited same-origin cache, with CDN fallback. Details show a larger logo and localized section label, and filtering still uses network ID. If no brand art can load, use a neutral icon and accessible name, never a text-only imitation.
+- The live shelf had logo paths for 30 distinct broadcaster IDs before deployment. Test both asset paths and no-mutation filtering with the guarded ali-m2 release workflow.
+
 ## 2026-12-05: 1.1.5 watch heatmaps and collection totals
 
 - Use progressively stronger purple and blue square tiles for season and series progress. Group episodes for long runs while retaining the exact ratios and keeping existing right/bottom card lanes and inline collection layouts.

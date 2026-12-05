@@ -193,15 +193,20 @@ function paintNetworkButtons(host,item) {
     button.className='network-logo-button';
     button.title=network.name+' · 查看库中剧集';
     button.setAttribute('aria-label',button.title);
-    const fallback=document.createElement('span');fallback.textContent=network.name;button.append(fallback);
-    const path=editionImage(network.logoPath,'w92');
-    if(path){
+    const fallback=document.createElement('span');fallback.className='network-logo-placeholder';
+    fallback.setAttribute('aria-hidden','true');fallback.textContent='📺';
+    const cdn=editionImage(network.logoPath,'w154');
+    if(cdn){
       const logo=document.createElement('img');
-      logo.alt='';logo.loading='lazy';logo.decoding='async';logo.hidden=true;
-      logo.onload=()=>{logo.hidden=false;fallback.hidden=true};
-      logo.onerror=()=>{logo.remove();fallback.hidden=false};
-      button.append(logo);logo.src=path;
-    }
+      logo.alt='';logo.loading=host.id==='work-detail-networks'?'eager':'lazy';logo.decoding='async';
+      let triedCDN=false;
+      logo.onerror=()=>{
+        if(!triedCDN){triedCDN=true;logo.src=cdn;return;}
+        logo.remove();button.append(fallback);
+      };
+      button.append(logo);
+      logo.src=`${basePath}/api/tmdb/network-logo?path=${encodeURIComponent(network.logoPath)}`;
+    }else button.append(fallback);
     return button;
   });
   host.className='network-logos';host.hidden=!logos.length;

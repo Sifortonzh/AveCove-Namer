@@ -1,11 +1,39 @@
 import io
 import unittest
+from email.message import Message
 from unittest.mock import patch
 
-from avecove_namer.tmdb import TMDBClient
+from avecove_namer.tmdb import TMDBClient, TMDBError, network_logo
 
 
 class TMDBClientTests(unittest.TestCase):
+    @patch("urllib.request.urlopen")
+    def test_platform_logo_serves_only_capped_cached_cdn_images(self, urlopen):
+        class Image(io.BytesIO):
+            headers = Message()
+
+        network_logo.cache_clear()
+        self.addCleanup(network_logo.cache_clear)
+        supported = Image(b'logo')
+        supported.headers['Content-Type'] = 'image/png'
+        urlopen.return_value = supported
+        self.assertEqual(network_logo('/hbo.png'), (b'logo','image/png'))
+        self.assertEqual(network_logo('/hbo.png'), (b'logo','image/png'))
+        self.assertEqual(urlopen.call_count,1)
+        self.assertEqual(urlopen.call_args.args[0].full_url,'https://image.tmdb.org/t/p/w154/hbo.png')
+        with self.assertRaises(ValueError):
+            network_logo('//invalid/hbo.png')
+        large=Image(b'x'*(256*1024+1))
+        urlopen.return_value=large
+        with self.assertRaises(TMDBError):
+            network_logo('/too-big.png')
+        html=Image(b'<html>')
+        html.headers=Message()
+        html.headers['Content-Type']='text/html'
+        urlopen.return_value=html
+        with self.assertRaises(TMDBError):
+            network_logo('/not-an-image.png')
+
     @patch("urllib.request.urlopen")
     def test_v3_api_key_is_sent_as_query_parameter(self, urlopen):
         urlopen.return_value = io.BytesIO(b'{"results": []}')

@@ -39,7 +39,7 @@ from .executor import ExecutionError, execute_plan
 from .models import RenameOperation, RenamePlan
 from .naming import NamingPolicy, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, extension_of, parse_media_name
 from .planner import _season_from_folder, make_plan, normalized_season_folder_name, read_plan, write_plan
-from .tmdb import TMDBClient, TMDBError, series_networks, series_summary, source_language_posters
+from .tmdb import TMDBClient, TMDBError, network_logo, series_networks, series_summary, source_language_posters
 from .workflow import LitePanWorkflow
 
 
@@ -2736,6 +2736,11 @@ def handler_factory(app: App):
                 if path == '/api/home/artwork':
                     query = parse_qs(urlparse(self.path).query)
                     self.json_response(HTTPStatus.OK, app.home_artwork(query.get('kind', [''])[0], query.get('id', [''])[0]))
+                    return
+                if path == "/api/tmdb/network-logo":
+                    query = parse_qs(urlparse(self.path).query)
+                    body, content_type = network_logo(query.get("path", [""])[0])
+                    self.binary_response(HTTPStatus.OK, body, content_type)
                     return
                 if path == "/api/tmdb/image":
                     query = parse_qs(urlparse(self.path).query)

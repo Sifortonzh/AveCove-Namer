@@ -26,17 +26,22 @@
 .collection-mosaic > img { min-width:0; width:0; flex:1 1 0; object-fit:cover; object-position:center 28%; }
 .network-logos,.shelf-network-filter { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .network-logos[hidden],.network-logos [hidden],.shelf-network-filter[hidden] { display:none; }
-.network-logo-button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px;
+.network-logo-button { display:inline-flex; align-items:center; justify-content:center; min-width:58px; min-height:44px;
   max-width:100%; padding:5px 9px; border:1px solid rgb(234 243 250 / .72); border-radius:11px;
   background:rgb(248 251 254 / .79); color:#1a2835; box-shadow:inset 0 1px 0 rgb(255 255 255 / .66),0 2px 10px rgb(19 39 60 / .09);
   -webkit-backdrop-filter:blur(13px) saturate(135%); backdrop-filter:blur(13px) saturate(135%);
   font-size:12px; font-weight:650; overflow-wrap:anywhere; cursor:pointer; }
-.network-logo-button img { width:auto; height:auto; max-width:72px; max-height:23px; object-fit:contain; }
+.network-logo-button img { display:block; width:auto; height:27px; max-width:92px; object-fit:contain;
+  filter:drop-shadow(0 0 1px rgb(19 39 60 / .24)); }
+.network-logo-placeholder { font-size:18px; line-height:1; }
 .network-logo-button:hover { border-color:var(--accent); background:rgb(248 252 255 / .92); }
 .network-logo-button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .cover-card-tools > .network-logos { width:100%; margin-bottom:3px; }
 .shelf-info > .network-logos { margin-top:6px; }
-#work-detail-networks { margin:0 0 8px; }
+#work-detail-networks { margin:0 0 10px; }
+#work-detail-networks::before { content:'播出平台'; flex-basis:100%; color:var(--muted); font-size:12px; }
+#work-detail-networks .network-logo-button { min-height:54px; padding-inline:12px; }
+#work-detail-networks .network-logo-button img { height:35px; max-width:120px; }
 .shelf-network-filter { justify-content:space-between; margin-bottom:12px; padding:6px 9px;
   border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); }
 .shelf-network-filter > span { min-width:0; overflow-wrap:anywhere; }
