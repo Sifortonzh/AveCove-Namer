@@ -533,16 +533,16 @@ html[data-scene="night"] .saved-shows { --shelf-purple:#c0abff; --shelf-veil:#17
 .progress-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
 .progress-fields label{display:grid;gap:8px;min-width:0}.progress-fields span{display:flex;align-items:center;gap:8px}
 .progress-fields input{width:100%;min-width:0}.shelf-delete{color:var(--danger,#d25165)}
-.shelf-card.has-watch-progress{padding-bottom:62px}.has-watch-progress .shelf-info{padding-right:54px}
+.shelf-card.has-watch-progress{min-height:252px;padding-bottom:62px}.has-watch-progress .shelf-info{padding-right:54px}
 .shelf-progress-row{--heat-light:#8eb4f5;--heat-strong:#376fd9;--heat-empty:var(--line);font-size:11px;font-variant-numeric:tabular-nums}
 .shelf-progress-row>span:first-child{display:flex;justify-content:space-between;gap:5px;color:var(--text)}.shelf-progress-row b{font-weight:600}
 .progress-season{--heat-light:#bc9af5;--heat-strong:#7948d2}
 .progress-collection{--heat-light:#83d0b9;--heat-strong:#198773}
 .shelf-progress-row{display:grid;min-width:0;gap:5px}
-:where(.shelf-progress-layout,.series-card-progress) .progress-season{--heat-size:7px;--heat-gap:3px}
+:where(.shelf-progress-layout,.series-card-progress) .progress-season{--heat-size:7px;--heat-gap:2px}
 :where(.shelf-progress-layout,.series-card-progress) .progress-season{position:absolute;right:12px;top:20px;width:42px;justify-items:center;gap:8px}
 :where(.shelf-progress-layout,.series-card-progress) .progress-season>span:first-child{flex-direction:column;align-items:center}
-:where(.shelf-progress-layout,.series-card-progress) .progress-season .watch-heatmap{width:37px}
+:where(.shelf-progress-layout,.series-card-progress) .progress-season .watch-heatmap{width:var(--heat-size);grid-template-columns:var(--heat-size)}
 :where(.shelf-progress-layout,.series-card-progress) .progress-total{position:absolute;left:14px;right:14px;bottom:12px}
 .watch-heatmap{display:grid;grid-template-columns:repeat(auto-fill,var(--heat-size,8px));gap:var(--heat-gap,3px);width:100%}
 .heatmap-tile{width:var(--heat-size,8px);aspect-ratio:1;border-radius:2px;background:var(--heat-empty)}

@@ -1,6 +1,6 @@
 # Changelog / 更新记录
 
-## 1.1.0–1.1.5 — 2026-12-05
+## 1.1.0–1.1.6 — 2026-12-05
 
 - Add an arrival radar that verifies explicit completion notices using one fresh work-directory listing, separately from the scheduled LitePan feed.
 - Compare indexed versions by film or series ID using folder labels and bounded cached filename samples.
@@ -10,6 +10,7 @@
 - Add direct-to-collection actions, member watch tracking, custom collages, TMDb ID badges, and receipt-backed completion markers on Arrival Radar.
 - Keep collection progress inline per member and make TMDb broadcaster logos filter the local TV shelf.
 - Use gradient tile grids for viewing progress, count fully watched collection members, and give broadcaster logos a frosted background.
+- Stack seasonal tiles in one vertical column on series cards; keep the overall progress along the bottom.
 
 ## 1.0.1–1.0.10 — 2026-12-04
 

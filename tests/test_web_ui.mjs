@@ -167,6 +167,7 @@ const overflowProgress=vm.runInContext('progressMarkup({season:2,episode:8,episo
 assert.doesNotMatch(overflowProgress,/8\/6|73\/26|<progress/);
 assert.match(overflowProgress,/—\/6.*—\/26/);
 assert.match(mobileStyles,/:where\(\.shelf-progress-layout,\.series-card-progress\) \.progress-season\{position:absolute/);
+assert.match(mobileStyles,/:where\(\.shelf-progress-layout,\.series-card-progress\) \.progress-season \.watch-heatmap\{width:var\(--heat-size\);grid-template-columns:var\(--heat-size\)\}/);
 vm.runInContext('renderShelf([{id:"1399",favorite:true,title:"GOT"}])',context);
 assert.match(fs.readFileSync(new URL('../src/avecove_namer/web/app.js',import.meta.url),'utf8'),/https:\/\/www.themoviedb.org\/tv\//);
 await vm.runInContext('openWatchedDate("99", "Test series"); getSeriesSummary("99")',context);
