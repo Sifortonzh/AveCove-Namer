@@ -16,6 +16,22 @@
 .movie-shelf-actions { display:flex; flex-wrap:wrap; gap:5px; }
 .tmdb-id-chip { display:inline-block; margin-inline:6px; padding:1px 5px; border:1px solid currentColor; border-radius:5px; font-size:11px; white-space:nowrap; }
 .collection-member-progress { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.collection-progress-bars { flex-basis:100%; }
+.collection-progress-bars { flex-basis:100%; min-width:0; }
+.collection-progress-bars .shelf-progress-bars { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.collection-progress-bars .shelf-progress-row { padding:6px 8px; border-radius:8px; background:var(--surface); }
 .cover-banner.collection-mosaic { display:flex; align-items:stretch; background:#20323c; }
 .collection-mosaic > img { min-width:0; width:0; flex:1 1 0; object-fit:cover; object-position:center 28%; }
+.network-logos,.shelf-network-filter { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.network-logos[hidden],.network-logos [hidden],.shelf-network-filter[hidden] { display:none; }
+.network-logo-button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px;
+  max-width:100%; padding:5px 9px; border:1px solid #b8c7d5; border-radius:9px; background:#f8fafc; color:#1a2835;
+  font-size:12px; font-weight:650; overflow-wrap:anywhere; cursor:pointer; }
+.network-logo-button img { width:auto; height:auto; max-width:72px; max-height:23px; object-fit:contain; }
+.network-logo-button:hover { border-color:var(--accent); background:#e4edf3; }
+.network-logo-button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.cover-card-tools > .network-logos { width:100%; margin-bottom:3px; }
+.shelf-info > .network-logos { margin-top:6px; }
+#work-detail-networks { margin:0 0 8px; }
+.shelf-network-filter { justify-content:space-between; margin-bottom:12px; padding:6px 9px;
+  border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); }
+.shelf-network-filter > span { min-width:0; overflow-wrap:anywhere; }

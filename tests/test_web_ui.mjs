@@ -9,7 +9,7 @@ class Element {
   addEventListener(name, callback) { this.listeners[name] = callback; }
   querySelectorAll() { return []; }
   querySelector() { return new Element(); }
-  replaceChildren() { this.innerHTML = ''; this.children = []; }
+  replaceChildren(...children) { this.innerHTML = ''; this.children = children; }
   insertAdjacentHTML(position, html) { this.innerHTML += html; }
   showModal() { this.open = true; }
   close() { this.open = false; this.listeners.close?.(); }
@@ -154,6 +154,10 @@ assert.match(vm.runInContext(`progressMarkup(${progressFixture})`,context),/valu
 assert.match(vm.runInContext(`progressMarkup(${progressFixture})`,context),/value="13" max="18"/);
 assert.equal(vm.runInContext('seriesProgress({season:0,episode:1,episode_count:18}).cumulative',context),null);
 assert.equal(vm.runInContext('seriesProgress({season:3,episode:1,episode_count:18,seasons:[]}).cumulative',context),null);
+const overflowProgress=vm.runInContext('progressMarkup({season:2,episode:8,episode_count:26,seasons:[{number:1,episode_count:65},{number:2,episode_count:6}]})',context);
+assert.doesNotMatch(overflowProgress,/8\/6|73\/26|<progress/);
+assert.match(overflowProgress,/—\/6.*—\/26/);
+assert.match(mobileStyles,/:where\(\.shelf-progress-layout,\.series-card-progress\) \.progress-season\{position:absolute/);
 vm.runInContext('renderShelf([{id:"1399",favorite:true,title:"GOT"}])',context);
 assert.match(fs.readFileSync(new URL('../src/avecove_namer/web/app.js',import.meta.url),'utf8'),/https:\/\/www.themoviedb.org\/tv\//);
 await vm.runInContext('openWatchedDate("99", "Test series"); getSeriesSummary("99")',context);
@@ -356,6 +360,23 @@ assert.match(storedProgressCard.children[2].innerHTML,/progress-season[\s\S]*val
 const iconActions = storedProgressCard.children[1].children.at(-1).children;
 assert.ok(iconActions.some(action=>action.getAttribute('aria-label')==='录入观看进度' && action.textContent==='✏️'));
 assert.ok(iconActions.some(action=>action.getAttribute('aria-label')==='归档' && action.textContent==='📦'));
+vm.runInContext(`renderShelf([
+  {id:'1399',title:'Example',networks:[{id:49,name:'HBO',logoPath:'/hbo.png'}]},
+  {id:'892',title:'Other',networks:[{id:21,name:'Netflix'}]},
+  {id:'571',title:'Already watched',watched:true,shelfHidden:true,networks:[{id:49,name:'HBO with changed title'}]},
+]);`,context);
+const logoButton=element('#series-shelf-list').children[0].children[1].children[0].children[0];
+assert.match(logoButton.getAttribute('aria-label'),/HBO/);
+assert.match(logoButton.children[1].src,/\/w92\/hbo.png$/);
+logoButton.children[1].onload();assert.equal(logoButton.children[0].hidden,true);
+logoButton.children[1].remove=()=>{};logoButton.children[1].onerror();assert.equal(logoButton.children[0].hidden,false);
+logoButton.onclick({stopPropagation(){}});
+assert.equal(element('#shelf-network-filter').hidden,false);
+assert.match(element('#shelf-network-label').textContent,/HBO · 2 部/);
+assert.deepEqual(element('#series-shelf-list').children.map(card=>card.children[0].dataset.workkey),['tv:1399','tv:571']);
+element('#shelf-network-clear').listeners.click();
+assert.equal(element('#shelf-network-filter').hidden,true);
+assert.deepEqual(element('#series-shelf-list').children.map(card=>card.children[0].dataset.workkey),['tv:1399','tv:892']);
 element('#shelf-search-field').hidden = true;
 element('#shelf-search-toggle').listeners.click();
 assert.equal(element('#shelf-search-field').hidden,false);

@@ -39,7 +39,7 @@ from .executor import ExecutionError, execute_plan
 from .models import RenameOperation, RenamePlan
 from .naming import NamingPolicy, SUBTITLE_EXTENSIONS, VIDEO_EXTENSIONS, extension_of, parse_media_name
 from .planner import _season_from_folder, make_plan, normalized_season_folder_name, read_plan, write_plan
-from .tmdb import TMDBClient, TMDBError, series_summary, source_language_posters
+from .tmdb import TMDBClient, TMDBError, series_networks, series_summary, source_language_posters
 from .workflow import LitePanWorkflow
 
 
@@ -568,6 +568,7 @@ class App:
         return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
                 'backdropPath':work.get('backdrop_path'),
                 'rating':work.get('vote_average'),
+                **({'networks': series_networks(work)} if kind == 'tv' else {}),
                 'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
 
     def work_versions(self, query):

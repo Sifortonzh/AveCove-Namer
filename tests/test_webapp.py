@@ -21,7 +21,9 @@ class WebAppTests(unittest.TestCase):
         client = Mock()
         app.tmdb = lambda: client
         client._get.side_effect = [
-            {'original_language':'ko','original_name':'원제','name':'译名','poster_path':'/translated.jpg'},
+            {'original_language':'ko','original_name':'원제','name':'译名','poster_path':'/translated.jpg',
+             'networks':[{'id':49,'name':'HBO','logo_path':'/hbo.png'}, {'id':49,'name':'HBO'},
+                         {'id':21,'name':'Netflix','logo_path':'//example.invalid/logo.png'}]},
             {'posters':[
                 {'file_path':'/translated.jpg','iso_639_1':'zh','vote_count':100,'vote_average':10},
                 {'file_path':'/source.jpg','iso_639_1':'ko','vote_count':1,'vote_average':7}],
@@ -35,7 +37,19 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(row['originalTitle'], '원제')
         self.assertEqual(row['logoPath'], '/logo.png')
         self.assertEqual(row['genres'], ['드라마'])
+        self.assertEqual(row['networks'], [
+            {'id':49,'name':'HBO','logoPath':'/hbo.png'}, {'id':21,'name':'Netflix','logoPath':''}])
         client._get.assert_called_with('/tv/42', {'language':'ko'})
+
+    def test_work_detail_only_exposes_broadcasters_on_tv(self):
+        from unittest.mock import Mock
+        app = App.__new__(App)
+        client = Mock()
+        app.tmdb = lambda: client
+        client.details.return_value = {'name':'Title', 'networks':[{'id':49,'name':'HBO','logo_path':'/hbo.png'}]}
+        self.assertEqual(app.work_detail({'kind':['tv'],'id':['42']})['networks'],
+                         [{'id':49,'name':'HBO','logoPath':'/hbo.png'}])
+        self.assertNotIn('networks', app.work_detail({'kind':['movie'],'id':['42']}))
 
     def test_shelf_poster_never_falls_back_to_localized_or_unlabelled(self):
         from unittest.mock import Mock

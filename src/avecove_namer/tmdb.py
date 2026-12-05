@@ -43,6 +43,22 @@ def source_language_posters(images, original_language, limit=5):
                           if str(image.get('iso_639_1') or '').strip().lower() == language], limit)
 
 
+def series_networks(details: dict[str, object]) -> list[dict[str, object]]:
+    """Original broadcasters/platforms, not market-specific streaming availability."""
+    networks = {}
+    for row in details.get('networks') or []:
+        if not isinstance(row, dict):
+            continue
+        ident, name = row.get('id'), row.get('name')
+        if type(ident) is not int or ident < 1 or not isinstance(name, str) or not name.strip():
+            continue
+        logo = row.get('logo_path')
+        logo = logo if isinstance(logo, str) and re.fullmatch(r'/[A-Za-z0-9_-]+\.(?:jpg|png|webp)', logo) else ''
+        if ident not in networks or (logo and not networks[ident]['logoPath']):
+            networks[ident] = {'id': ident, 'name': name.strip()[:120], 'logoPath': logo}
+    return list(networks.values())
+
+
 def series_summary(details: dict[str, object]) -> dict[str, object]:
     """One metadata contract for query details, artwork and persistent shelves."""
     def count(value):
@@ -83,7 +99,8 @@ def series_summary(details: dict[str, object]) -> dict[str, object]:
     return {'seasons': ordered, 'season_count': season_count, 'episode_count': episode_count,
             'has_specials': 0 in seasons,
             'genres': list(dict.fromkeys(str(row['name']) for row in details.get('genres') or [] if isinstance(row, dict) and row.get('name'))),
-            'series_type': str(details.get('type') or ''), 'content_ratings': ratings}
+            'series_type': str(details.get('type') or ''), 'content_ratings': ratings,
+            'networks': series_networks(details)}
 
 
 class TMDBClient:

@@ -1,5 +1,11 @@
 # Namer 2026-11-01 update
 
+## 2026-12-05: 1.1.4 collection progress and broadcaster filters
+
+- Collection progress stays inside each member; card progress keeps its right and bottom lanes. Inconsistent reported episode totals no longer show a numerator greater than the denominator. Saved progress itself is unchanged.
+- Use TMDb series network IDs for broadcaster logos and local My Library filters, including already-watched and archived entries under that platform's “All” view. Missing logos use accessible text; shelf metadata refresh backfills existing records without a cloud scan.
+- Verify with the Python suite, JS UI contracts and the loopback preview; use the guarded ali-m2 publisher only with successful CI and no active jobs. Confirm the public revision live.
+
 ## 2026-11-07: 0.7.12 navigation
 
 - Notes requested separate 风花雪月 shelf, TMDb-only query workspace with collapsed history, and compact health status by brand. Old detective URL opens the same fold; saved data and existing APIs are unchanged. GuangYa scan scheduling is handled independently by the LitePan bridge.

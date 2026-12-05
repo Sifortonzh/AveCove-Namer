@@ -46,6 +46,24 @@ class ShelfTests(unittest.TestCase):
             self.assertEqual(row['watchedDate'],'2025-01-01')
             self.assertIn('artworkRetryAt',row)
 
+    def test_old_shelf_backfills_networks_without_losing_history(self):
+        import time
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'shelf.json'
+            shelf = SeriesShelf(path)
+            shelf.request({'id':'42','action':'watching','enabled':True})
+            shelf.request({'id':'42','action':'progress','season':2,'episode':3})
+            rows = shelf.read()
+            rows['42'].update(artworkVersion=4, artworkUpdatedAt=int(time.time()))
+            shelf.write(rows)
+            self.assertTrue(shelf.needs_metadata(rows['42'], time.time()))
+            shelf.metadata_loader = lambda ident: {'networks':[{'id':49,'name':'HBO','logoPath':'/hbo.png'}]}
+            shelf.enrich()
+            restored = SeriesShelf(path).request()['items'][0]
+            self.assertEqual(restored['networks'][0]['id'], 49)
+            self.assertEqual((restored['season'],restored['episode']), (2,3))
+            self.assertFalse(shelf.needs_metadata(restored, time.time()))
+
     def test_archive_and_restore_keep_every_saved_field(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'shelf.json';shelf=SeriesShelf(path)
@@ -191,7 +209,7 @@ class ShelfTests(unittest.TestCase):
             def loader(ident):
                 self.assertEqual(ident, 1421)
                 shelf.request({'id':'1421','action':'progress','season':2,'episode':5})
-                return {'posterPath':'/poster.jpg','backdropPath':'/backdrop.jpg','year':'2009'}
+                return {'posterPath':'/poster.jpg','backdropPath':'/backdrop.jpg','year':'2009','networks':[]}
             shelf.metadata_loader = loader
             shelf.enrich()
             row = shelf.request()['items'][0]

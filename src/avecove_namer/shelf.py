@@ -58,13 +58,19 @@ class SeriesShelf:
         temporary.chmod(0o600)
         temporary.replace(self.path)
 
+    @staticmethod
+    def needs_metadata(row, now):
+        return row.get('artworkRetryAt', 0) <= now and (
+            row.get('artworkVersion') != 4 or not isinstance(row.get('networks'), list)
+            or row.get('artworkUpdatedAt', 0) < now - 86400)
+
     def enrich(self):
         """Bounded background metadata fetch, never hold the shelf lock over HTTP."""
         try:
             with self.lock:
+                now = time.time()
                 pending = [row['id'] for row in self.read().values()
-                           if row.get('artworkRetryAt', 0) <= time.time()
-                           and (row.get('artworkVersion') != 4 or row.get('artworkUpdatedAt', 0) < time.time() - 86400)][:20]
+                           if self.needs_metadata(row, now)][:20]
             for ident in pending:
                 try:
                     metadata = self.metadata_loader(int(ident))
@@ -200,9 +206,8 @@ class SeriesShelf:
                 else:
                     rows.pop(ident, None)
                 self.write(rows)
-            if self.metadata_loader and not self.enriching and any(
-                    row.get('artworkRetryAt', 0) <= time.time() and (row.get('artworkVersion') != 4 or row.get('artworkUpdatedAt', 0) < time.time() - 86400)
-                    for row in rows.values()):
+            now = time.time()
+            if self.metadata_loader and not self.enriching and any(self.needs_metadata(row, now) for row in rows.values()):
                 self.enriching = True
                 threading.Thread(target=self.enrich, daemon=True).start()
             return {'items': sorted(rows.values(), key=lambda row: (-row.get('updatedAt', 0), row['id'])),
