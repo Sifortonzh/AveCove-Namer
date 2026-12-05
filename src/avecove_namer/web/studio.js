@@ -143,7 +143,12 @@
         const tag=row.direct ? status[row.verification]||'已通知 · 待核验' : 'LitePan 轮询发现';
         info.append(el('h3',row.name),el('p',[label(row.provider),tag,time?dateFormat.format(new Date(time*1000)):''].filter(Boolean).join(' · ')));
         const actions=el('div',null,'arrival-actions');
-        if(!row.direct||row.verification==='verified'){
+        if(row.completedAt){
+          const badge=el('span','✅ 已处理','intake-stage');
+          badge.dataset.tone='good';
+          badge.title='完成时间：'+dateFormat.format(new Date(row.completedAt*1000));
+          actions.append(badge);
+        } else if(!row.direct||row.verification==='verified'){
           actions.append(namedButton('加入预览队列',()=>queue(row)));
         } else if([undefined,'unavailable','empty'].includes(row.verification)){
           actions.append(namedButton('重试核验',async()=>{try{

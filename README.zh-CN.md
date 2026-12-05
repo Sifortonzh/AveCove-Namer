@@ -6,7 +6,7 @@
 
 [打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：1.1.2
+## 当前版本：1.1.3
 
 「我的影视」按剧集、电影和合集分组。合集可导入 TMDb 官方电影合集，也可自建并添加电影或剧集。
 

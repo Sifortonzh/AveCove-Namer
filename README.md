@@ -6,7 +6,7 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.1.2
+## Current release: 1.1.3
 
 My Library separates TV, movies, and collections, with scoped filters and support for both TMDb and custom collections.
 

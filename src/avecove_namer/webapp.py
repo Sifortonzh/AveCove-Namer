@@ -445,14 +445,17 @@ class App:
                 write_private_json(evidence_path,{key:state[key] for key in recent})
 
     def arrival_radar(self):
+        from .dashboard import mark_arrival_completion
         direct = self.handoff_inbox.request()
         try:
             bridge = self.litepan_changes()
         except (OSError, ValueError, KeyError):
             bridge = {'items': [], 'pending': 0, 'ready': False}
         direct_paths = {row['path'] for row in direct['items']}
-        return {'direct': direct, 'bridge': {**bridge, 'items': [row for row in bridge['items']
-                if row.get('path') not in direct_paths]}}
+        direct = {**direct, 'items':mark_arrival_completion(direct['items'])}
+        bridge = {**bridge,'items':mark_arrival_completion([row for row in bridge['items']
+                                                            if row.get('path') not in direct_paths])}
+        return {'direct':direct,'bridge':bridge}
 
     def retry_arrival(self, payload):
         return self.handoff_inbox.retry_verification(str(payload.get('id') or ''), str(payload.get('signature') or ''))
@@ -564,6 +567,7 @@ class App:
         name = 'name' if kind == 'tv' else 'title'
         return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
                 'backdropPath':work.get('backdrop_path'),
+                'rating':work.get('vote_average'),
                 'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
 
     def work_versions(self, query):

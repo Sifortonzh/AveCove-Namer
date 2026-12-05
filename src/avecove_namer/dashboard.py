@@ -33,6 +33,22 @@ def _read(path):
         return {}
 
 
+def mark_arrival_completion(rows):
+    """Use actual rename receipts, not acknowledgements or queue selections."""
+    newest = {}
+    for record in _read(_history_path()).get('items', []):
+        for path in (record.get('path'), record.get('previousPath')):
+            if path and record.get('renamedAt', 0) >= newest.get(path, {}).get('renamedAt', 0):
+                newest[path] = record
+    result = []
+    for row in rows:
+        receipt = newest.get(row.get('path'), {})
+        arrived = row.get('receivedAt') or row.get('detectedAt') or 0
+        complete = arrived and receipt.get('renamedAt', 0) >= arrived and not receipt.get('partial')
+        result.append({**row, **({'completedAt': receipt['renamedAt']} if complete else {})})
+    return result
+
+
 def record_renames(root, operations, mode=None, *, partial=False):
     if not operations or not index.INDEX_PATH.is_file():
         return

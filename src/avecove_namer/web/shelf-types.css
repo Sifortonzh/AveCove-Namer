@@ -14,3 +14,8 @@
 .collection-member { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
 .collection-member > :first-child { flex:1 1 145px; min-width:0; text-align:start; white-space:normal; overflow-wrap:anywhere; }
 .movie-shelf-actions { display:flex; flex-wrap:wrap; gap:5px; }
+.tmdb-id-chip { display:inline-block; margin-inline:6px; padding:1px 5px; border:1px solid currentColor; border-radius:5px; font-size:11px; white-space:nowrap; }
+.collection-member-progress { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.collection-progress-bars { flex-basis:100%; }
+.cover-banner.collection-mosaic { display:flex; align-items:stretch; background:#20323c; }
+.collection-mosaic > img { min-width:0; width:0; flex:1 1 0; object-fit:cover; object-position:center 28%; }

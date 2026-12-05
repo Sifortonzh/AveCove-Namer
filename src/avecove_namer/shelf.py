@@ -132,8 +132,15 @@ class SeriesShelf:
                     season, episode = map(int, values)
                     if not 0 <= season <= 999 or not 1 <= episode <= 9999:
                         raise ValueError('季集号无效')
-                    if ident in rows:
+                    title = str(payload.get('title') or '').strip()[:250]
+                    if ident in rows or title:
                         row.update(season=season, episode=episode)
+                        if title and not row.get('title'):
+                            row['title'] = title
+                        if payload.get('lookupOnly') is not True and (row.get('queued') or title):
+                            row.update(queued=False,watching=True,shelfRestored=True)
+                            row.pop('dropped',None)
+                            row.pop('shelfHidden',None)
                 elif action == 'dropped':
                     enabled = payload.get('enabled')
                     if type(enabled) is not bool:
