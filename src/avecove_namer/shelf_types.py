@@ -4,7 +4,7 @@ import time
 import uuid
 
 from .dashboard import _path_art
-from .shelf import watch_date
+from .shelf import WATCH_CHOICES, select_watch_state, watch_date
 
 ID = re.compile(r'[1-9][0-9]{0,8}')
 STATES = {'favorite','queued','watching','watched','dropped','archive','restore'}
@@ -23,17 +23,15 @@ def set_shelf_state(row, action, enabled):
     if action in {'archive','restore'}:
         row['shelfHidden'] = action == 'archive'
     else:
-        row[action] = enabled
+        if action in WATCH_CHOICES:
+            select_watch_state(row, action, enabled)
+        if action in {'favorite','watched'}:
+            row[action] = enabled
         if enabled and action != 'watched':
             row.pop('shelfHidden',None)
-        if action == 'dropped' and enabled:
-            row.update(queued=False,watching=False)
-        if enabled and action in {'queued','watching','watched'}:
-            row.pop('dropped',None)
         if action == 'watched':
             if enabled:
                 row['watchedDate'] = row.get('watchedDate') or watch_date().isoformat()
-                row.update(queued=False,watching=False)
             else:
                 row.pop('watchedDate',None)
     row['updatedAt'] = int(time.time())
@@ -63,9 +61,11 @@ def member(kind, item):
         raise ValueError('合集仅支持电影和剧集')
     ident = media_id(item.get('id'))
     stamp = str(item.get('release_date' if kind == 'movie' else 'first_air_date') or '')
+    rating = item.get('vote_average')
     return {'id':ident,'kind':kind,'title':str(item.get('title' if kind=='movie' else 'name') or f'TMDb {ident}')[:240],
             'originalTitle':str(item.get('original_title' if kind=='movie' else 'original_name') or '')[:240],
             'year':stamp[:4],'date':stamp[:10],
+            'rating': rating if type(rating) in (int,float) and 0 < rating <= 10 else None,
             'posterPath':_path_art(item.get('poster_path')),'backdropPath':_path_art(item.get('backdrop_path'))}
 
 
@@ -100,7 +100,7 @@ def collection_edit(rows, payload, prepared=None):
             row = prepared
         else:
             ident = 'custom:'+uuid.uuid4().hex
-            row = {'id':ident,'kind':'collection','source':'custom','members':[]}
+            row = {'id':ident,'kind':'collection','source':'custom','members':[prepared] if prepared else []}
         if len(rows)>=300:
             raise ValueError('合集数量已达上限')
         if action == 'create':

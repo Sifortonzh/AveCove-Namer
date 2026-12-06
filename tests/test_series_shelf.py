@@ -5,6 +5,19 @@ from avecove_namer.shelf import SeriesShelf
 
 
 class ShelfTests(unittest.TestCase):
+    def test_exclusive_state_preserves_history_and_supports_marking_watched_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shelf=SeriesShelf(Path(folder)/'shelf.json')
+            set_state=lambda action,**extra:shelf.request({'id':'1399','action':action,'enabled':True,**extra})
+            set_state('watched',watchedDate='2026-01-01')
+            set_state('queued')
+            data=set_state('watching')
+            row=data['items'][0]
+            self.assertEqual(row['watchState'],'watching')
+            self.assertFalse(row['queued'])
+            self.assertEqual(data['timeline'][0]['watchedDate'],'2026-01-01')
+            self.assertEqual(set_state('watched',selectState=True)['items'][0]['watchState'],'watched')
+
     def test_episode_favorites_persist_independently_and_preserve_progress(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'shelf.json'

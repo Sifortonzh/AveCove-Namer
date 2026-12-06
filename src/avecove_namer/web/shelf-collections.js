@@ -1,5 +1,32 @@
 'use strict';
-globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,notice}) => {
+const localCoverKey=id=>'namer.collection-cover.v1:'+id;
+globalThis.namerCollectionCover=id=>{
+  try{
+    const data=localStorage.getItem(localCoverKey(id))||'';
+    return data.startsWith('data:image/jpeg;base64,')&&data.length<=56000?data:'';
+  }catch{return '';}
+};
+async function shrinkCollectionCover(file){
+  if(!file||file.size>16*1024*1024||!/^image\/(?:jpeg|png|webp)$/.test(file.type))throw Error('请选 16 MB 以内的 JPEG、PNG 或 WebP 图片');
+  const url=URL.createObjectURL(file);
+  const image=new Image();image.src=url;
+  try{
+    await image.decode();
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d');
+    for(const edge of [720,540,380]){
+      const scale=Math.min(1,edge/Math.max(image.naturalHeight,image.naturalWidth));
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      ctx.fillStyle='#141c23';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      const result=canvas.toDataURL('image/jpeg',.8);
+      if(result.startsWith('data:image/jpeg;base64,')&&result.length<=56000)return result;
+    }
+    throw Error('图片压缩后仍太大，请选更小的图片');
+  }finally{URL.revokeObjectURL(url);}
+}
+globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,memberArtwork,redrawShelf,notice}) => {
   const get=id=>document.getElementById(id);
   const make=(tag,text,css)=>{
     const node=document.createElement(tag);
@@ -35,7 +62,7 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
       const saved=await api('/api/shelf/collections',payload);
       apply(saved.items);
       if(rev!==revision || !dialog.open)return;
-      if(picking){dialog.close();notice('已加入自定义合集');return;}
+      if(picking){dialog.close();notice(payload.action==='create'?'已新建合集并加入作品':'已加入自定义合集');return;}
       const row=saved.items.find(v=>v.id===saved.changedId);
       if(row) show(row);
       feedback.textContent='已保存';
@@ -50,6 +77,28 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     edit.append(make('p',(row.source==='tmdb'?'TMDb 官方合集':'自定义合集')+' · '+row.members.length+' 部','meta'));
     const summary=make('div',null,'collection-completion');
     completion=[summary,row];edit.append(summary);
+    const coverTools=make('div',null,'collection-cover-tools');
+    const cover=globalThis.namerCollectionCover(row.id);
+    if(cover){const img=make('img');img.alt='当前自定义封面';img.src=cover;coverTools.append(img);}
+    const input=make('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.hidden=true;
+    const choose=button(cover?'更换封面':'选择封面',()=>input.click());
+    const rev=revision;
+    input.onchange=async()=>{
+      choose.disabled=true;
+      try{
+        const data=await shrinkCollectionCover(input.files[0]);
+        if(rev!==revision||!dialog.open)return;
+        localStorage.setItem(localCoverKey(row.id),data);
+        applyCurrentCovers();show(row);feedback.textContent='封面已保存到本浏览器';
+      }catch(error){if(rev===revision)feedback.textContent=error.message||'封面无法保存';}
+      finally{choose.disabled=false;}
+    };
+    coverTools.append(input,choose,make('small','仅保存在此浏览器','meta'));
+    if(cover)coverTools.append(button('恢复默认封面',()=>{
+      try{localStorage.removeItem(localCoverKey(row.id));applyCurrentCovers();show(row);}
+      catch{feedback.textContent='无法清除本地封面';}
+    }));
+    edit.append(coverTools);
     if(row.overview) edit.append(make('p',row.overview));
     if(row.source==='tmdb'){
       const link=make('a','在 TMDb 查看','mini-button');
@@ -71,11 +120,33 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
       add.onsubmit=e=>{e.preventDefault();save({action:'add',id:row.id,kind:kind.value,mediaId:ident.input.value.trim()},addWork);};
       edit.append(rename,add);
     }
+    const members=make('div',null,'collection-members');
     for(const work of row.members){
       const line=make('div',null,'collection-member');
-      line.append(button([work.kind==='movie'?'🎬':'📺',work.title,work.year].filter(Boolean).join(' '),()=>{
-        dialog.close();openWork(work);
-      }));
+      const open=button(null,()=>{dialog.close();openWork(work);});
+      open.classList.add('collection-member-open');
+      open.setAttribute('aria-label',work.title);
+      const {poster,logo,rating}=memberArtwork(work);
+      const art=make('span',work.kind==='movie'?'🎬':'📺','collection-member-poster');
+      art.setAttribute('aria-hidden','true');
+      const image=(url,cls)=>{
+        const img=make('img',null,cls);img.alt='';img.loading='lazy';img.decoding='async';img.src=url;return img;
+      };
+      if(poster) {
+        const img=image(poster);img.onerror=()=>img.remove();art.append(img);
+      }
+      const label=make('span',null,'collection-member-label');
+      const title=make('strong',work.title);
+      if(logo) {
+        const img=image(logo,'collection-member-logo');
+        img.onload=()=>{title.className='sr-only';};
+        img.onerror=()=>{img.remove();title.className='';};
+        label.append(img);
+      }
+      label.append(title);
+      const facts=[work.year,Number(rating)>0?'★ '+Number(rating).toFixed(1):''].filter(Boolean);
+      if(facts.length)label.append(make('small',facts.join(' · '),'meta'));
+      open.append(art,label);line.append(open);
       const status=make('div',null,'collection-member-progress');
       progressRows.push([status,work]);
       if(row.source==='custom'){
@@ -83,12 +154,14 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
         remove.setAttribute('aria-label','从合集移出 '+work.title);line.append(remove);
       }
       line.append(status);
-      edit.append(line);
+      members.append(line);
     }
+    if(row.members.length)edit.append(members);
     if(!row.members.length) edit.append(make('p','这个合集还没有成员。','meta'));
     if(!dialog.open)dialog.showModal();
     refresh();
   }
+  function applyCurrentCovers(){ redrawShelf?.(); }
   function refresh(){
     if(!dialog.open)return;
     if(completion)paintCompletion(...completion);
@@ -100,6 +173,12 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     create.hidden=true;edit.hidden=false;edit.replaceChildren();
     feedback.textContent='正在读取合集…';
     if(!dialog.open)dialog.showModal();
+    const form=make('form',null,'collection-form');
+    const name=field('新建自定义合集'), submit=button('新建并加入',null,'submit');
+    form.append(name.label,submit);
+    form.onsubmit=e=>{e.preventDefault();save({action:'create',title:name.input.value,mediaId:String(work.id),kind:work.kind},submit,true);};
+    edit.append(form);
+    const existing=make('div');edit.append(existing);
     try{
       const {items}=await api('/api/shelf/collections');
       if(rev!==revision||!dialog.open)return;
@@ -110,9 +189,9 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
         const add=button(already?'已加入':row.title,()=>save({action:'add',id:row.id,mediaId:String(work.id),kind:work.kind},add,true));
         add.disabled=already;
         if(already)add.title=row.title;
-        const line=make('div',null,'collection-member');line.append(add);edit.append(line);
+        const line=make('div',null,'collection-member');line.append(add);existing.append(line);
       }
-      if(!custom.length)edit.append(make('p','还没有可编辑的合集。TMDb 官方合集不能添改成员。','meta'),button('新建自定义合集',newCollection));
+      if(!custom.length)existing.append(make('p','还没有可编辑的合集。','meta'));
     }catch(error){if(rev===revision)feedback.textContent=error.message;}
   }
   get('open-collection-dialog').onclick=newCollection;

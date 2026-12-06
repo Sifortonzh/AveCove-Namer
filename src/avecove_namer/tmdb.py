@@ -367,7 +367,7 @@ class TMDBClient:
             "translated_name": str(translated.get("name") or ""),
             "overview": str(translated.get("overview") or original.get("overview") or ""),
             "original_overview": str(original.get("overview") or ""),
-            "air_date": original.get("air_date"), "runtime": original.get("runtime"),
+            "air_date": original.get("air_date") or translated.get("air_date"), "runtime": original.get("runtime"),
             "rating": original.get("vote_average"), "vote_count": original.get("vote_count") or 0,
             "detail_url": f"https://www.themoviedb.org/tv/{tmdb_id}/season/{season}/episode/{episode}",
         }

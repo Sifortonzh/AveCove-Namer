@@ -7,6 +7,21 @@ from datetime import date, datetime, timedelta, timezone
 
 
 WATCH_TIMEZONE = timezone(timedelta(hours=8))
+WATCH_CHOICES = ('dropped', 'watching', 'queued', 'watched')
+
+
+def watch_choice(row):
+    stored = row.get('watchState')
+    return stored if stored in (*WATCH_CHOICES, '') else next((key for key in WATCH_CHOICES if row.get(key)), '')
+
+
+def select_watch_state(row, action, enabled):
+    current = watch_choice(row)
+    if enabled or current == action:
+        current = action if enabled else ''
+        row['watchState'] = current
+        for key in ('dropped', 'watching', 'queued'):
+            row[key] = key == current
 
 
 def watch_date(value=None):
@@ -144,16 +159,15 @@ class SeriesShelf:
                         if title and not row.get('title'):
                             row['title'] = title
                         if payload.get('lookupOnly') is not True and (row.get('queued') or title):
-                            row.update(queued=False,watching=True,shelfRestored=True)
-                            row.pop('dropped',None)
+                            select_watch_state(row, 'watching', True)
+                            row['shelfRestored'] = True
                             row.pop('shelfHidden',None)
                 elif action == 'dropped':
                     enabled = payload.get('enabled')
                     if type(enabled) is not bool:
                         raise ValueError('状态必须为布尔值')
-                    row['dropped'] = enabled
+                    select_watch_state(row, action, enabled)
                     if enabled:
-                        row.update(watching=False, queued=False)
                         row.pop('shelfHidden', None)
                         if 'season' in row:
                             row['keepProgressAfterDrop'] = True
@@ -179,23 +193,23 @@ class SeriesShelf:
                         else:
                             row.pop('seasonCompletions', None)
                     elif action == 'watched':
+                        if not payload['enabled'] or not row.get('watched') or payload.get('selectState') is True:
+                            select_watch_state(row, action, payload['enabled'])
                         row['watched'] = payload['enabled']
                         if payload['enabled']:
                             row.update(completion_record(payload, row))
                             row.pop('shelfRestored', None)
-                            if not rows.get(ident, {}).get('watched'):
-                                row['watching'] = False
-                                row.pop('dropped', None)
                         else:
                             for key in ('watchedDate', 'watchedAt', 'watchedRecordedAt', 'personalStars'):
                                 row.pop(key, None)
                     else:
-                        row[action] = payload['enabled']
+                        if action in WATCH_CHOICES:
+                            select_watch_state(row, action, payload['enabled'])
+                        else:
+                            row[action] = payload['enabled']
                         if payload['enabled']:
                             row.pop('shelfHidden', None)
                             row['shelfRestored'] = True
-                            if action in ('watching','queued'):
-                                row.pop('dropped', None)
                     title = str(payload.get('title', '')).strip()[:250]
                     if title:
                         row['title'] = title

@@ -6,7 +6,7 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.1.7
+## Current release: 1.1.8
 
 My Library separates TV, movies, and collections, with scoped filters and support for both TMDb and custom collections. Select a broadcaster logo on a series card or detail to filter the local TV shelf.
 

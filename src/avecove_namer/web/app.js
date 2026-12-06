@@ -12,6 +12,7 @@ const filtersByKind = {tv:'all',movie:'all',collection:'all'};
 let shelfRefreshTimer;
 let watchedEditingId = null;
 let watchedEditingTitle = '';
+let watchedSelectState = false;
 let watchedDialogVersion = 0;
 let pagePins = {};
 try { const stored=JSON.parse(localStorage.getItem('namer-page-pins-v1')||'{}'); if(stored&&typeof stored==='object'&&!Array.isArray(stored))pagePins=stored; } catch {}
@@ -76,9 +77,10 @@ function fillWatchRecord() {
   $('#watched-remove').hidden = !record;
   $('#watched-feedback').textContent = '';
 }
-function openWatchedDate(id, title = '', season = undefined) {
+function openWatchedDate(id, title = '', season = undefined, selectState = false) {
   const item = savedSeries.get(String(id));
   watchedEditingId = String(id);
+  watchedSelectState = selectState;
   watchedEditingTitle = item?.originalTitle || item?.title || title || `TMDb ${id}`;
   const version = ++watchedDialogVersion;
   $('#watched-series').textContent = watchedEditingTitle;
@@ -110,6 +112,11 @@ function openWatchedDate(id, title = '', season = undefined) {
 }
 function episodeCopyTitle(number, title) { return `E${String(Number(number)).padStart(2, '0')}: ${title || ''}`; }
 const shelfStatusTypes = {favorite:{icon:'🌟',label:'收藏'},queued:{icon:'🕒',label:'待看'},watching:{icon:'👀',label:'在看'},watched:{icon:'✅',label:'已看'},dropped:{icon:'⏹️',label:'弃看'}};
+const watchChoices=['dropped','watching','queued','watched'];
+function watchChoice(item){
+  return item?.watchState==='' || watchChoices.includes(item?.watchState) ? item.watchState : watchChoices.find(key=>item?.[key]) || '';
+}
+function shelfStateSelected(item,action){return action==='favorite' ? !!item?.favorite : watchChoice(item)===action;}
 function paintShelfStatus(button, action, enabled, title = '') {
   const status = shelfStatusTypes[action]; if (!status) return;
   button.classList.add('shelf-state');
@@ -124,12 +131,12 @@ function shelfActions(id, title) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-button';
     button.dataset.shelfId = String(id); button.dataset.shelfAction = action;
     const saved = savedSeries.get(String(id));
-    paintShelfStatus(button, action, saved?.[action] || (action==='watched'&&Object.keys(saved?.seasonCompletions || {}).length), title);
+    paintShelfStatus(button, action, shelfStateSelected(saved,action), title);
     button.addEventListener('click', async () => {
-      if (action === 'watched') { openWatchedDate(id, title); return; }
+      if (action === 'watched') { openWatchedDate(id, title, null, true); return; }
       button.disabled = true;
       try {
-        const enabled = !savedSeries.get(String(id))?.[action];
+        const enabled = !shelfStateSelected(savedSeries.get(String(id)),action);
         const data = await api('/api/tmdb/shelf', {id:String(id), title, action, enabled});
         renderShelf(data.items); if (data.artwork_pending) scheduleShelfRefresh();
         if (action === 'dropped') toast(enabled ? '已弃看 · 进度和历史已保留' : '已取消弃看');
@@ -139,7 +146,7 @@ function shelfActions(id, title) {
   }
   return actions;
 }
-function onSeriesShelf(item) { return !!(!item.shelfHidden && !item.dropped && (!item.watched || item.watching || item.shelfRestored)); }
+function onSeriesShelf(item) { return !item.shelfHidden && watchChoice(item)!=='dropped' && (watchChoice(item)!=='watched' || !!item.shelfRestored); }
 function seriesProgress(item) {
   const season=item.season, current=item.episode;
   const seasons=new Map((item.seasons || []).filter(s=>Number.isInteger(s.number)&&Number.isInteger(s.episode_count)&&s.episode_count>=0)
@@ -279,12 +286,13 @@ function renderShelf(items) {
       if(!matchesQuery(row)) return false;
       if(shelfFilter==='archived') return row.shelfHidden;
       if(row.shelfHidden) return false;
-      if(shelfFilter==='all') return !row.dropped;
-      return Boolean(row[shelfFilter]);
+      if(shelfFilter==='all') return watchChoice(row)!=='dropped';
+      return shelfStateSelected(row,shelfFilter);
     });
     if(shelfFilter==='watched') selected.sort((a,b)=>String(b.watchedDate||'').localeCompare(String(a.watchedDate||'')));
     host.classList.toggle('shelf-timeline',false);
     host.classList.toggle('cinema-series-grid',false);
+    host.classList.toggle('collection-grid',collection);
     host.classList.toggle('edition-shelf-grid',true);
     $('#shelf-count').textContent=selected.length+' 部';
     if(!selected.length){
@@ -300,12 +308,13 @@ function renderShelf(items) {
   const scoped = timeline ? watchedShelfItems(candidates)
     : shelfFilter === 'episodes' ? candidates.filter(item => Object.keys(item.episodeFavorites || {}).length)
     : archived ? candidates.filter(item => item.shelfHidden)
-    : dropped ? candidates.filter(item => item.dropped && !item.shelfHidden)
+    : dropped ? candidates.filter(item => watchChoice(item)==='dropped' && !item.shelfHidden)
     : activeNetwork && shelfFilter === 'all' ? candidates
-    : shelfFilter === 'favorite' ? candidates.filter(item => item.favorite && (onSeriesShelf(item) || (!item.shelfHidden && item.dropped)))
-    : candidates.filter(item => onSeriesShelf(item) && (shelfFilter === 'all' || item[shelfFilter]));
+    : shelfFilter === 'favorite' ? candidates.filter(item => item.favorite && (onSeriesShelf(item) || (!item.shelfHidden && watchChoice(item)==='dropped')))
+    : candidates.filter(item => onSeriesShelf(item) && (shelfFilter === 'all' || shelfStateSelected(item,shelfFilter)));
   const visible = pinOrder(pinScope,scoped.filter(matchesQuery),pinKey);
   host.classList.toggle('shelf-timeline', timeline);
+  host.classList.toggle('collection-grid',false);
   host.classList.toggle('edition-shelf-grid', grid);
   host.classList.toggle('cinema-series-grid', grid && !!visible.length);
   $('#shelf-count').textContent = timeline ? `${visible.length} 条记录` : archived ? `${visible.length} 部已归档` : dropped ? `${visible.length} 部弃看` : `${visible.length} / ${networkItems?.length ?? shelfItems.length}`;
@@ -359,14 +368,13 @@ function renderShelf(items) {
     const favorite = quick.querySelector('[data-shelf-action="favorite"]'); favorite.classList.add('shelf-star'); favorite.dataset.compact = 'true'; paintShelfStatus(favorite,'favorite',item.favorite,name);
     quick.removeChild(favorite); actions.append(quick);
     const source = document.createElement('button'); source.type = 'button'; source.className = 'mini-button'; source.textContent = '源数据'; source.onclick = () => loadSource(item.id); actions.append(source);
-    progress.textContent = timeline ? completionLabel(item.completedSeason)+'已看' : item.watching ? '在看' : item.watched ? '全剧已看' : item.favorite ? '已收藏' : '';
-    if(item.queued){const tag=document.createElement('span');tag.className='shelf-queued-tag';tag.textContent='🕒 待看';progress.append(tag)}
+    progress.textContent = timeline ? completionLabel(item.completedSeason)+'已看' : shelfStatusTypes[watchChoice(item)]?.label || (item.favorite?'已收藏':'');
     const editProgress = document.createElement('button'); editProgress.type = 'button'; editProgress.className = 'mini-button'; editProgress.textContent = '✏️ 录入进度'; editProgress.onclick = () => openProgressDialog(item.id);
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'mini-button'; remove.setAttribute('aria-label',`${archived?'恢复':'归档'} ${name}`); remove.onclick = async () => {remove.disabled=true;try{await archiveShelfItem(item.id,archived)}catch(error){toast(error.message,true)}finally{remove.disabled=false}};
     source.textContent='🖼️';source.title='源数据与图片';source.setAttribute('aria-label',source.title);
     editProgress.textContent='✏️';editProgress.title='录入进度';editProgress.setAttribute('aria-label',editProgress.title);
     remove.textContent=archived?'↩️':'📦';remove.title=archived?'恢复到我的剧集':'归档，保留全部记录与时间线';
-    for(const button of quick.children){if(button.dataset.shelfAction){button.dataset.compact='true';paintShelfStatus(button,button.dataset.shelfAction,item[button.dataset.shelfAction],name)}}
+    for(const button of quick.children){if(button.dataset.shelfAction){button.dataset.compact='true';paintShelfStatus(button,button.dataset.shelfAction,shelfStateSelected(item,button.dataset.shelfAction),name)}}
     actions.append(editProgress, remove);
     actions.append(pinButton(pinScope,pinKey(item),()=>renderShelf([...savedSeries.values()])));
     remove.hidden = timeline;
@@ -423,7 +431,7 @@ function shelfTitleMatches(item, query) {
     .some(title => normalizeShelfSearch(title).includes(query));
 }
 function paintSavedControls() {
-  $$('[data-shelf-id]').forEach(button => { const item = savedSeries.get(button.dataset.shelfId), action = button.dataset.shelfAction; paintShelfStatus(button,action,item?.[action] || (action==='watched'&&Object.keys(item?.seasonCompletions || {}).length),item?.originalTitle || item?.title || ''); });
+  $$('[data-shelf-id]').forEach(button => { const item = savedSeries.get(button.dataset.shelfId), action = button.dataset.shelfAction; paintShelfStatus(button,action,shelfStateSelected(item,action),item?.originalTitle || item?.title || ''); });
   $$('[data-movie-save]').forEach(button => { const yes=!!movieFavorites.get(button.dataset.movieSave)?.favorite;button.textContent=yes?'★ 已收藏':'☆ 收藏';button.setAttribute('aria-pressed',String(yes)); });
 }
 function scheduleShelfRefresh() { clearTimeout(shelfRefreshTimer); shelfRefreshTimer = setTimeout(loadShelf, 1500); }
@@ -601,6 +609,34 @@ function editionImage(path, size = 'w342') {
 }
 let editionDetailRevision = 0, editionDetailOpener, editionDetailItem, editionDetailScroll = 0, editionDetailNavigated = false;
 const detail = $('#work-detail');
+function configureTrailer(item,revision){
+  const play=$('#work-detail-trailer'), panel=$('#work-trailer-panel');
+  panel.replaceChildren();panel.hidden=true;
+  play.hidden=item.kind!=='tv';play.disabled=false;
+  play.onclick=async()=>{
+    if(play.disabled)return;
+    if(!panel.hidden){panel.replaceChildren();panel.hidden=true;play.setAttribute('aria-expanded','false');return;}
+    panel.hidden=false;play.setAttribute('aria-expanded','true');play.disabled=true;panel.textContent='正在读取预告片…';
+    const stillCurrent=()=>revision===editionDetailRevision&&detail.open;
+    try{
+      const data=await api('/api/watch/trailer',{tmdb_id:item.id,kind:item.kind});
+      if(!stillCurrent())return;
+      const key=data?.trailer?.key;
+      if(data?.trailer?.site!=='YouTube'||!/^[\w-]{11}$/.test(key||'')){
+        panel.textContent='TMDb 暂无可播放的预告片。';return;
+      }
+      const frame=document.createElement('iframe');frame.title=item.title+' · 预告片';
+      frame.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
+      frame.setAttribute('allowfullscreen','');frame.referrerPolicy='strict-origin-when-cross-origin';
+      frame.src=`https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0`;
+      const link=document.createElement('a');link.className='mini-button';link.textContent='在 YouTube 打开';
+      link.href=`https://www.youtube.com/watch?v=${key}`;link.target='_blank';link.rel='noopener noreferrer';
+      panel.replaceChildren(frame,link);
+    }catch(error){if(stillCurrent())panel.textContent='预告片暂时无法读取，收起后可重试。';}
+    finally{if(stillCurrent())play.disabled=false;}
+  };
+  play.setAttribute('aria-expanded','false');
+}
 function miniAction(text, run) {
   const button = document.createElement('button');
   button.type = 'button';button.className = 'mini-button';button.textContent = text;button.onclick = run;
@@ -624,6 +660,11 @@ function collectionPickButton(item){
 function memberWatchRecord(work){
   return (work.kind==='tv'?savedSeries:movieFavorites).get(String(work.id));
 }
+function collectionMemberArtwork(work){
+  const saved=memberWatchRecord(work);
+  return {poster:editionImage(saved?.posterPath||work.posterPath,'w154'),
+    logo:editionImage(saved?.logoPath||work.logoPath,'w300'),rating:saved?.rating||work.rating};
+}
 function collectionWatchProgress(item){
   const unique=new Map((item.members||[]).map(work=>[work.kind+':'+work.id,work]));
   const members=[...unique.values()];
@@ -638,8 +679,8 @@ function paintCollectionCompletion(host,item){
 function paintCollectionProgress(host,work){
   const current=memberWatchRecord(work)||{};
   const label=document.createElement('span');label.className='meta';
-  label.textContent=current.watched?'已看':current.episode!=null?`S${String(current.season??0).padStart(2,'0')}E${String(current.episode).padStart(2,'0')}`
-    :current.watching?'在看':current.queued?'待看':'未记录';
+  const position=current.episode!=null?`S${String(current.season??0).padStart(2,'0')}E${String(current.episode).padStart(2,'0')}`:'';
+  label.textContent=[shelfStatusTypes[watchChoice(current)]?.label, position].filter(Boolean).join(' · ') || '未记录';
   host.replaceChildren(label);
   if(work.kind==='tv'){
     const edit=miniAction('✏️ 进度',()=>openProgressDialog(work.id,work));host.append(edit);
@@ -647,7 +688,8 @@ function paintCollectionProgress(host,work){
       const marks=document.createElement('div');marks.className='collection-progress-bars';marks.innerHTML=progressMarkup(current);host.append(marks);
     }
   }else{
-    const edit=miniAction(current.watched?'↩ 取消已看':'✅ 标记已看',()=>updateOtherShelf(work,'watched',!current.watched,edit));
+    const selected=shelfStateSelected(current,'watched');
+    const edit=miniAction(selected?'↩ 取消已看':'✅ 标记已看',()=>updateOtherShelf(work,'watched',!selected,edit));
     host.append(edit);
   }
 }
@@ -681,7 +723,7 @@ function otherShelfActions(item){
   const saved=states.get(String(item.id))||{};
   const host=document.createElement('div');host.className='movie-shelf-actions';
   for(const action of ['queued','watching','watched','dropped']){
-    const {icon,label}=shelfStatusTypes[action], enabled=!!saved[action];
+    const {icon,label}=shelfStatusTypes[action], enabled=shelfStateSelected(saved,action);
     const b=miniAction(icon,()=>updateOtherShelf(item,action,!enabled,b));
     b.title=enabled?'取消'+label:label;b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(enabled));
     host.append(b);
@@ -715,7 +757,11 @@ function editionCoverCard(item) {
     const path=editionImage(saved?.posterPath || work.posterPath,'w342');
     return path?[path]:[];
   }).slice(0,3) : [];
-  if(mosaic.length){
+  const customCover=collection&&globalThis.namerCollectionCover?.(item.id);
+  if(customCover){
+    const image=document.createElement('img');image.className='cover-backdrop';image.alt='';image.loading='lazy';
+    image.src=customCover;image.onerror=()=>{image.remove();if(!addCover(true))addCover(false)};frame.append(image);
+  } else if(mosaic.length){
     frame.classList.add('collection-mosaic');
     for(const url of mosaic){
       const image=document.createElement('img');image.alt='';image.src=url;image.loading='lazy';image.decoding='async';
@@ -764,13 +810,9 @@ function editionCoverCard(item) {
     const summary=document.createElement('div');summary.className='collection-completion';
     paintCollectionCompletion(summary,item);tools.append(summary);
   }
-  const statuses = [
-    ...(item.dropped ? ['已弃看'] : []),
-    ...(item.shelfHidden ? ['已归档'] : []),
-    ...(item.watching ? ['在看'] : []), ...(item.queued ? ['待看'] : []),
-    ...(item.watched ? [series?'全剧已看':'已看'+(item.watchedDate?' · '+item.watchedDate:'')] : Object.keys(item.seasonCompletions || {}).length ? ['已看部分季'] : []),
-    ...(item.favorite ? ['已收藏'] : []),
-  ];
+  const selectedState=watchChoice(item);
+  const statuses = [item.shelfHidden?'已归档':'', selectedState==='watched'&&series?'全剧已看':shelfStatusTypes[selectedState]?.label,
+    item.favorite?'已收藏':''].filter(Boolean);
   const state = document.createElement('span');state.className='cover-status';state.textContent=statuses.join(' · ') || '未标记观看';
   tools.append(state);
   const favorite = miniAction(item.favorite ? '★' : '☆',() => collection ? updateOtherShelf(item,'favorite',!item.favorite,favorite) : editionFavorite(item,favorite));
@@ -796,7 +838,7 @@ function editionCoverCard(item) {
     for (const action of actions.children) {
       if (!action.dataset.shelfAction) continue;
       action.dataset.compact='true';const key=action.dataset.shelfAction;
-      paintShelfStatus(action,key,item[key] || (key==='watched'&&entries.length),name);
+      paintShelfStatus(action,key,shelfStateSelected(item,key),name);
     }
     actions.append(iconAction('🎬','查询单集',() => openEpisodeDialog(item.id,name)),
                    iconAction('🖼️','源数据与图片',() => {switchView('tmdb');loadSource(item.id)}),
@@ -860,6 +902,7 @@ function openEditionDetail(input, opener) {
   const item = {...input,kind,id,title:input.title || input.originalTitle || input.original_title || '作品'};
   editionDetailItem = item;
   const revision = ++editionDetailRevision;
+  configureTrailer(item,revision);
   editionDetailOpener = opener || document.activeElement;
   if (!detail.open) editionDetailScroll = globalThis.scrollY || 0;
   $('#work-detail-feedback').textContent = '';
@@ -946,6 +989,7 @@ function openEditionDetail(input, opener) {
 $('#work-detail-close').addEventListener('click', () => detail.close());
 detail.addEventListener('close', () => {
   ++editionDetailRevision;
+  const trailer=$('#work-trailer-panel');trailer.replaceChildren();trailer.hidden=true;
   if(editionDetailNavigated){editionDetailNavigated=false;return;}
   if ($('#episode-dialog').open) return;
   const key = editionDetailItem ? editionDetailItem.kind + ':' + editionDetailItem.id : null;
@@ -1186,7 +1230,7 @@ async function readEpisodeRange({request, target, seriesId, season, start, end})
     const title = data.name || data.translated_name;
     if (title) copyLines.push(episodeCopyTitle(number, title));
     const detailsUrl = `https://www.themoviedb.org/tv/${encodeURIComponent(seriesId)}/season/${Number(season)}/episode/${episode}`;
-    results.push(`<article class="episode-range-item"><h3>${code} · ${escapeHtml(title || '暂无标题')}</h3>${data.translated_name && data.translated_name !== title ? `<p class="meta">译名：${escapeHtml(data.translated_name)}</p>` : ''}<p class="meta">首播 ${escapeHtml(data.air_date || '未知')}${data.runtime ? ` · ${Number(data.runtime)} 分钟` : ''}</p><p class="episode-overview">${escapeHtml(data.overview || 'TMDb 暂无该集简介')}</p><a class="mini-button" href="${detailsUrl}" target="_blank" rel="noopener noreferrer">TMDb 单集详情 ↗</a></article>`);
+    results.push(`<article class="episode-range-item"><h3>${code} · ${escapeHtml(title || '暂无标题')}</h3>${data.translated_name && data.translated_name !== title ? `<p class="meta">译名：${escapeHtml(data.translated_name)}</p>` : ''}<p class="meta">${episodeAirDate(data.air_date)}${data.runtime ? ` · ${Number(data.runtime)} 分钟` : ''}</p><p class="episode-overview">${escapeHtml(data.overview || 'TMDb 暂无该集简介')}</p><a class="mini-button" href="${detailsUrl}" target="_blank" rel="noopener noreferrer">TMDb 单集详情 ↗</a></article>`);
   }
   target.className = 'episode-detail episode-range-list';
   target.innerHTML = `${copyLines.length ? `<button class="mini-button" id="episode-copy-range" type="button">复制 ${copyLines.length} 集标题</button>` : ''}${results.join('')}`;
@@ -1194,6 +1238,9 @@ async function readEpisodeRange({request, target, seriesId, season, start, end})
     try { await navigator.clipboard.writeText(copyLines.join('\n')); toast('多集标题已复制'); }
     catch { toast('无法写入剪贴板', true); }
   };
+}
+function episodeAirDate(value){
+  return /^\d{4}-\d{2}-\d{2}$/.test(value||'') ? `播出日期 <time datetime="${value}">${value}</time>` : '播出日期未知';
 }
 async function readEpisode(event) {
   event.preventDefault();
@@ -1232,7 +1279,7 @@ async function readEpisode(event) {
     const data = await api('/api/tmdb/episode', {tmdb_id: $('#episode-dialog').dataset.seriesId, code});
     if (request !== episodeRequest) return;
     target.className = 'episode-detail';
-    target.innerHTML = `<h3>${escapeHtml(data.code)} · ${escapeHtml(data.name || data.translated_name || '暂无标题')}</h3>${data.translated_name && data.translated_name !== data.name ? `<p class="meta">译名：${escapeHtml(data.translated_name)}</p>` : ''}<p class="meta">首播 ${escapeHtml(data.air_date || '未知')}${data.runtime ? ` · ${Number(data.runtime)} 分钟` : ''} · ${data.vote_count ? `TMDb ${Number(data.rating).toFixed(1)}（${Number(data.vote_count)} 人评分）` : '暂无评分'} · 源语言 ${escapeHtml(data.original_language)}</p><p class="episode-overview">${escapeHtml(data.overview || 'TMDb 暂无该集简介')}</p>${data.original_overview && data.original_overview !== data.overview ? `<details><summary>源语言简介</summary><p class="episode-overview">${escapeHtml(data.original_overview)}</p></details>` : ''}<div class="actions"><button class="mini-button" id="episode-copy-title" type="button">复制源单集名</button><button class="mini-button" id="episode-copy-overview" type="button">复制简介</button><a class="mini-button" href="${escapeHtml(data.detail_url)}" target="_blank" rel="noopener noreferrer">TMDb 单集详情 ↗</a></div>`;
+    target.innerHTML = `<h3>${escapeHtml(data.code)} · ${escapeHtml(data.name || data.translated_name || '暂无标题')}</h3>${data.translated_name && data.translated_name !== data.name ? `<p class="meta">译名：${escapeHtml(data.translated_name)}</p>` : ''}<p class="meta">${episodeAirDate(data.air_date)}${data.runtime ? ` · ${Number(data.runtime)} 分钟` : ''} · ${data.vote_count ? `TMDb ${Number(data.rating).toFixed(1)}（${Number(data.vote_count)} 人评分）` : '暂无评分'} · 源语言 ${escapeHtml(data.original_language)}</p><p class="episode-overview">${escapeHtml(data.overview || 'TMDb 暂无该集简介')}</p>${data.original_overview && data.original_overview !== data.overview ? `<details><summary>源语言简介</summary><p class="episode-overview">${escapeHtml(data.original_overview)}</p></details>` : ''}<div class="actions"><button class="mini-button" id="episode-copy-title" type="button">复制源单集名</button><button class="mini-button" id="episode-copy-overview" type="button">复制简介</button><a class="mini-button" href="${escapeHtml(data.detail_url)}" target="_blank" rel="noopener noreferrer">TMDb 单集详情 ↗</a></div>`;
     const copyName = episodeCopyTitle(episodeNumber, data.name || data.translated_name);
     const seriesId = String($('#episode-dialog').dataset.seriesId);
     const mark = document.createElement('button'); mark.type = 'button'; mark.className = 'mini-button episode-bookmark';
@@ -2016,6 +2063,7 @@ async function saveWatchRecord(enabled) {
   }
   const version = watchedDialogVersion;
   const payload = {id:watchedEditingId,title:watchedEditingTitle,action:'watched',enabled,seasonNumber:scope===''?null:Number(scope)};
+  if (enabled && watchedSelectState && scope==='') payload.selectState=true;
   if (enabled) Object.assign(payload,{watchedDate:day,personalStars:$('#watched-stars').value===''?null:Number($('#watched-stars').value)});
   watchSaving = true;
   $('#watched-save').disabled = $('#watched-remove').disabled = true;
@@ -2032,7 +2080,7 @@ $('#watched-remove').addEventListener('click', () => {
   const scope=$('#watched-scope').value;
   if (watchRecord(watchedEditingId,scope) && confirm(`🗑 移除「${completionLabel(scope===''?null:Number(scope))}」的完看日期和评分？其他季与收藏不受影响。`)) return saveWatchRecord(false);
 });
-collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,notice:toast});
+collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,memberArtwork:collectionMemberArtwork,redrawShelf:()=>renderShelf([...savedSeries.values()]),notice:toast});
 $$('[data-shelf-kind]').forEach(button=>button.addEventListener('click',()=>{
   const target=button.dataset.shelfKind;
   if(!Object.hasOwn(filtersByKind,target))return;

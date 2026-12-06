@@ -6,6 +6,9 @@
 .shelf-collection-tools { margin-bottom:12px; }
 .shelf-kind-groups [hidden],.shelf-filters [hidden],#shelf-collection-tools[hidden],#collection-create[hidden],#collection-edit[hidden] { display:none; }
 .collection-dialog h2 { overflow-wrap:anywhere; font-size:clamp(18px,5vw,30px); }
+#shelf-collection-dialog { width:min(calc(100% - 24px),850px); }
+#series-shelf-list.collection-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.collection-grid .cover-banner { height:clamp(130px,15vw,205px); }
 #collection-feedback:empty { display:none; }
 .collection-form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:10px 0; }
 .collection-form label { display:grid; gap:4px; flex:1 1 145px; min-width:0; }
@@ -13,6 +16,16 @@
 .collection-form button,.collection-member button { min-height:38px; }
 .collection-member { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
 .collection-member > :first-child { flex:1 1 145px; min-width:0; text-align:start; white-space:normal; overflow-wrap:anywhere; }
+.collection-members { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; margin-top:8px; }
+.collection-member-open { display:flex; align-items:center; gap:9px; }
+.collection-member-poster { width:44px; aspect-ratio:2/3; flex:none; border-radius:5px; background:var(--surface-2); display:grid; place-items:center; position:relative; overflow:hidden; }
+.collection-member-poster img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.collection-member-label { min-width:0; display:grid; gap:4px; }
+.collection-member-logo { width:auto; height:28px; max-width:100%; object-fit:contain; object-position:left; }
+.collection-cover-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:9px 0; }
+.collection-cover-tools input[hidden] { display:none; }
+.collection-cover-tools img { width:96px; height:50px; object-fit:cover; border-radius:6px; }
+@media(max-width:620px){ .collection-members,#series-shelf-list.collection-grid { grid-template-columns:minmax(0,1fr); } }
 .movie-shelf-actions { display:flex; flex-wrap:wrap; gap:5px; }
 .tmdb-id-chip { display:inline-block; margin-inline:6px; padding:1px 5px; border:1px solid currentColor; border-radius:5px; font-size:11px; white-space:nowrap; }
 .collection-member-progress { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
@@ -45,3 +58,5 @@
 .shelf-network-filter { justify-content:space-between; margin-bottom:12px; padding:6px 9px;
   border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text); }
 .shelf-network-filter > span { min-width:0; overflow-wrap:anywhere; }
+.work-trailer-panel { padding-block:8px; }
+.work-trailer-panel iframe { display:block; width:100%; aspect-ratio:16 / 9; border:0; border-radius:9px; background:#121b23; margin-bottom:8px; }

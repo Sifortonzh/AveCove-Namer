@@ -45,11 +45,21 @@ const context = vm.createContext({
   fetch:async (url, options) => {
     calls.push({url, options});
     if (url.includes('/api/library/directories?')) return {ok:true, json:async () => directoryResponse(decodeURIComponent(url.split('path=')[1]))};
+    if (url.endsWith('/api/watch/trailer')) return {ok:true,json:async()=>({trailer:{key:'8ZyWgArKXEA',site:'YouTube'}})};
     const data = url.endsWith('/api/tmdb/summary') ? summaryData : url.endsWith('/api/tmdb/episode') ? await episodeResponse(JSON.parse(options.body).code) : url.endsWith('/api/tmdb/artwork') ? await artworkResponse() : url.endsWith('/api/tmdb/shelf') && options?.body ? {items:[]} : {status:'ok'};
     return {ok:true, json:async () => data};
   },
 });
 vm.runInContext(fs.readFileSync(new URL('../src/avecove_namer/web/app.js', import.meta.url), 'utf8'), context);
+assert.equal(vm.runInContext("watchChoice({watched:true,queued:true})",context),'queued');
+assert.equal(vm.runInContext("shelfStateSelected({watched:true,watchState:'watching'},'watched')",context),false);
+assert.match(vm.runInContext("episodeAirDate('2026-12-06')",context),/<time datetime="2026-12-06">/);
+assert.equal(vm.runInContext("episodeAirDate('<tag>')",context),'播出日期未知');
+vm.runInContext("detail.open=true; configureTrailer({id:'1399',kind:'tv',title:'Example'},editionDetailRevision)",context);
+await element('#work-detail-trailer').onclick();
+assert.match(element('#work-trailer-panel').children[0].src,/youtube-nocookie\.com\/embed\/8ZyWgArKXEA/);
+element('#work-detail').close();
+assert.equal(element('#work-trailer-panel').children.length,0);
 assert.equal(vm.runInContext('presetCategories.map(category=>category.label).join(",")',context),'剧集,电影,综艺,动漫');
 const presetStart = calls.length;
 const anime = vm.runInContext('createPresetGroup(mediaPathGroups[1],presetCategories[3])',context);

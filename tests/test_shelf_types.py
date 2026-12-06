@@ -16,6 +16,28 @@ class ShelfTypesTests(unittest.TestCase):
         app.tmdb = Mock()
         return app
 
+    def test_create_with_first_member_is_atomic_and_stores_rating(self):
+        with TemporaryDirectory() as tmp:
+            app = self.app(Path(tmp))
+            payload = {'action':'create','title':'New group','kind':'tv','mediaId':'12'}
+            tmdb = app.tmdb.return_value
+            tmdb.details.return_value = {'id':13,'name':'Wrong'}
+            with self.assertRaises(ValueError):
+                app.shelf_collections(payload)
+            self.assertEqual(app.shelf_collections()['items'],[])
+            tmdb.details.return_value = {'id':12,'name':'Example','vote_average':8.2,'poster_path':'/art.jpg'}
+            row=app.shelf_collections(payload)['items'][0]
+            self.assertEqual((row['members'][0]['id'],row['members'][0]['rating']),('12',8.2))
+
+    def test_mutually_exclusive_movie_choices_keep_completion_date(self):
+        with TemporaryDirectory() as tmp:
+            app = self.app(Path(tmp))
+            for action in ('watched','watching','dropped','queued'):
+                row=app.movie_favorites({'id':'5','action':action,'enabled':True})['items'][0]
+                self.assertEqual(row['watchState'],action)
+                self.assertTrue(row['watchedDate'])
+                self.assertEqual([key for key in ('watching','dropped','queued') if row.get(key)],[] if action=='watched' else [action])
+
     def test_official_import_orders_movies_and_does_not_reset_watch_status(self):
         with TemporaryDirectory() as tmp:
             app = self.app(Path(tmp))

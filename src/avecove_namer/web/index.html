@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="edition.css?v=1.1.5">
   <link rel="stylesheet" href="subtitle-groups.css?v=1">
   <link rel="stylesheet" href="studio.css?v=1.1.1">
-  <link rel="stylesheet" href="shelf-types.css?v=1.1.7">
+  <link rel="stylesheet" href="shelf-types.css?v=1.1.8">
 </head>
 <body>
   <div class="shell">
@@ -215,7 +215,8 @@
         <div class="result-toolbar detail-head"><button id="work-detail-close" class="mini-button" type="button" aria-label="关闭作品详情" title="关闭作品详情">✕</button></div>
         <div class="work-detail-heading"><h2 id="work-detail-title"></h2><p id="work-detail-meta"></p></div>
       </div>
-      <div class="detail-actions"><button class="primary" id="work-detail-save" type="button">收藏</button><button class="mini-button episode-icon" id="work-detail-episode" type="button" aria-label="查询单集" title="查询单集" hidden>🎬</button><a class="mini-button" id="work-detail-tmdb" target="_blank" rel="noopener noreferrer">TMDb</a></div>
+      <div class="detail-actions"><button class="primary" id="work-detail-save" type="button">收藏</button><button class="mini-button episode-icon" id="work-detail-episode" type="button" aria-label="查询单集" title="查询单集" hidden>🎬</button><button class="mini-button" id="work-detail-trailer" type="button" aria-controls="work-trailer-panel" aria-expanded="false" hidden>▶ 预告片</button><a class="mini-button" id="work-detail-tmdb" target="_blank" rel="noopener noreferrer">TMDb</a></div>
+      <div id="work-trailer-panel" class="work-trailer-panel" aria-live="polite" hidden></div>
       <p id="work-detail-feedback" role="status"></p>
       <div class="detail-actions" id="work-detail-track"></div>
       <div id="work-detail-networks" hidden></div>
@@ -303,7 +304,7 @@
   <script src="home.js?v=1.1.1" defer></script>
   <script src="subtitle-groups.js?v=1" defer></script>
   <script src="studio.js?v=1.1.3" defer></script>
-  <script src="shelf-collections.js?v=1.1.5" defer></script>
-  <script src="app.js?v=1.1.7" defer></script>
+  <script src="shelf-collections.js?v=1.1.8" defer></script>
+  <script src="app.js?v=1.1.8" defer></script>
 </body>
 </html>

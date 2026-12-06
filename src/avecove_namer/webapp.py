@@ -540,7 +540,7 @@ class App:
             prepared = official_collection(self.tmdb().collection(int(expected)))
             if prepared['tmdbId'] != expected:
                 raise ValueError('TMDb 返回了不同的合集编号')
-        if action == 'add':
+        if action == 'add' or (action == 'create' and 'mediaId' in payload):
             ident = media_id(payload.get('mediaId'))
             kind = payload.get('kind')
             if kind not in {'movie','tv'}:
