@@ -109,6 +109,30 @@ assert.ok(pinStorage.get('namer-page-pins-v1').includes('/115/show'));
 assert.equal(vm.runInContext('JSON.stringify(pinOrder("namer",[{path:"/115/other"},{path:"/115/show"}],x=>x.path).map(x=>x.path))',context),'["/115/show","/115/other"]');
 vm.runInContext('pinTest.onclick({preventDefault(){},stopPropagation(){}})',context);
 assert.equal(vm.runInContext('pinned("namer","/115/show")',context),false);
+vm.runInContext(`shelfKind='collection';shelfFilter='all';applyCollections([
+  {id:'custom-first',kind:'collection',source:'custom',title:'第一组',members:[]},
+  {id:'tmdb-1241',kind:'collection',source:'tmdb',title:'第二组',favorite:true,members:[]},
+  {id:'custom-third',kind:'collection',source:'custom',title:'第三组',members:[]}
+])`,context);
+const collectionKeys=()=>element('#series-shelf-list').children.map(card=>card.children[0].dataset.workkey);
+const collectionPin=i=>element('#series-shelf-list').children[i].children[1].children.find(el=>el.className.includes('item-pin'));
+assert.deepEqual(collectionKeys(),['collection:custom-first','collection:tmdb-1241','collection:custom-third']);
+let pinPrevented=false,pinStopped=false;
+const collectionClick={preventDefault(){pinPrevented=true;},stopPropagation(){pinStopped=true;}};
+collectionPin(1).onclick(collectionClick);
+assert.ok(pinPrevented&&pinStopped,'The pin does not open the collection');
+assert.deepEqual(collectionKeys(),['collection:tmdb-1241','collection:custom-first','collection:custom-third']);
+assert.equal(collectionPin(0).getAttribute('aria-pressed'),'true');
+assert.equal(collectionPin(0).getAttribute('aria-label'),'取消置顶');
+assert.equal(JSON.parse(pinStorage.get('namer-page-pins-v1'))['tmdb-collections:all']['tmdb-1241'],true);
+vm.runInContext(`pagePins=JSON.parse(localStorage.getItem('namer-page-pins-v1'));renderShelf([])`,context);
+assert.equal(collectionKeys()[0],'collection:tmdb-1241');
+vm.runInContext(`shelfFilter='favorite';renderShelf([])`,context);
+assert.equal(collectionPin(0).getAttribute('aria-pressed'),'false');
+vm.runInContext(`shelfFilter='all';renderShelf([])`,context);
+collectionPin(0).onclick(collectionClick);
+assert.deepEqual(collectionKeys(),['collection:custom-first','collection:tmdb-1241','collection:custom-third']);
+vm.runInContext(`shelfKind='tv';collectionItems.clear();renderShelf([])`,context);
 for (const [action,icon] of [['favorite','🌟'],['queued','🕒'],['watching','👀'],['watched','✅'],['dropped','⏹️']]) {
   const button = new Element(); context.statusTestButton = button;
   vm.runInContext(`paintShelfStatus(statusTestButton, '${action}', false, 'Example')`, context);
@@ -409,6 +433,10 @@ assert.equal(logoButton.children.length,1,'Names are accessible labels, not visi
 platformImage.remove=()=>logoButton.removeChild(platformImage);
 platformImage.onerror();assert.match(platformImage.src,/\/w154\/hbo\.png$/);
 platformImage.onerror();assert.equal(logoButton.children[0].className,'network-logo-placeholder');
+assert.equal(logoButton.children[0].textContent,'HBO');
+const compactNetworks=vm.runInContext(`const networkHost=document.createElement('div');paintCollectionNetworks(networkHost,{kind:'tv',id:'1399'},()=>{});networkHost`,context);
+assert.equal(compactNetworks.className,'network-logos network-logos-compact');
+assert.equal(compactNetworks.children[0].getAttribute('aria-label'),'HBO · 查看库中剧集');
 logoButton.onclick({stopPropagation(){}});
 assert.equal(element('#shelf-network-filter').hidden,false);
 assert.match(element('#shelf-network-label').textContent,/HBO · 2 部/);

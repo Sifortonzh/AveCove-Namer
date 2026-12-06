@@ -125,8 +125,7 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .cover-card-title,.cover-card-open > small { margin-inline:11px; }
 .cover-card-title { margin-top:6px; }
 .cover-card-title .series-title-logo { position:absolute; opacity:0; width:min(100%,220px); height:30px; object-fit:contain; pointer-events:none; }
-.cover-card-title.has-series-logo { display:flex; align-items:center; min-height:38px; width:max-content; max-width:calc(100% - 22px);
-  padding:4px 8px; border-radius:6px; background:#142525; }
+.cover-card-title.has-series-logo { display:flex; align-items:center; min-height:38px; width:max-content; max-width:calc(100% - 22px); }
 .cover-card-title.has-series-logo .series-title-logo { position:static; opacity:1; width:auto; max-width:min(100%,220px); }
 .cover-card-open > small { color:var(--muted); }
 .cover-card-tools { display:flex; gap:6px; align-items:center; padding:7px 11px 10px; flex-wrap:wrap; }
@@ -145,28 +144,10 @@ details.preset-provider[open] > summary { margin-bottom:6px; }
 .series-cinema .cover-card-title,.series-cinema .cover-card-open > small { margin:0; }
 .series-cinema .cover-card-title .series-title-logo { height:clamp(38px,6vw,59px); }
 .series-cinema .cover-card-title.has-series-logo {
-  max-width:100%; border-radius:9px; padding:6px 9px;
+  max-width:100%;
 }
-.series-cinema .cover-card-title.has-series-logo,
-.shelf-timeline .shelf-title-with-logo {
-  background:rgb(16 26 36 / .46);
-  box-shadow:inset 0 1px 0 rgb(240 249 255 / .20), inset 0 0 0 1px rgb(230 247 255 / .13), 0 3px 10px rgb(3 9 14 / .16);
-}
-@supports ((backdrop-filter:blur(8px)) or (-webkit-backdrop-filter:blur(8px))) {
-  .series-cinema .cover-card-title.has-series-logo,
-  .shelf-timeline .shelf-title-with-logo {
-    background:linear-gradient(155deg,rgb(189 218 232 / .15),rgb(17 27 39 / .27) 52%,rgb(12 21 32 / .43));
-    -webkit-backdrop-filter:blur(8px) saturate(125%);
-    backdrop-filter:blur(8px) saturate(125%);
-  }
-}
-@media (prefers-reduced-transparency:reduce) {
-  .series-cinema .cover-card-title.has-series-logo,
-  .shelf-timeline .shelf-title-with-logo {
-    background:rgb(26 38 49 / .96);
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-  }
+.series-title-logo,.shelf-title-logo,.collection-member-logo {
+  filter:drop-shadow(0 0 1px rgb(245 249 255 / .72)) drop-shadow(0 2px 2px rgb(0 0 0 / .75));
 }
 .series-cinema .cover-card-title.has-series-logo .series-title-logo { max-width:min(100%,290px); }
 .series-cinema .cover-translated,.series-cinema .cover-counts { font-size:12px; color:#bcc8d4; overflow-wrap:anywhere; }

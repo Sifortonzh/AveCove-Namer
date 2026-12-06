@@ -26,7 +26,7 @@ async function shrinkCollectionCover(file){
     throw Error('图片压缩后仍太大，请选更小的图片');
   }finally{URL.revokeObjectURL(url);}
 }
-globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,memberArtwork,redrawShelf,missingSeries,applySeries,notice}) => {
+globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,memberArtwork,paintMemberNetworks,redrawShelf,missingSeries,applySeries,notice}) => {
   const get=id=>document.getElementById(id);
   const make=(tag,text,css)=>{
     const node=document.createElement(tag);
@@ -37,6 +37,9 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
   const dialog=get('shelf-collection-dialog'), create=get('collection-create'), edit=get('collection-edit');
   const feedback=get('collection-feedback'), results=get('collection-search-results');
   let revision=0, viewId='', progressRows=[], completion=null, bulk=null, sheetRequest=0, previewData=null;
+  let networkObservers=[];
+  function clearMemberNetworks(){for(const stop of networkObservers)stop();networkObservers=[];}
+  dialog.addEventListener('close',()=>{if(!dialog.open)clearMemberNetworks();});
   const sheetForm=get('collection-sheet'), sheetFile=get('collection-sheet-file');
   const sheetPreview=get('collection-sheet-preview'), sheetApply=get('collection-sheet-apply');
   const sheetRows=get('collection-sheet-rows');
@@ -77,6 +80,7 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     finally{control.disabled=false;}
   }
   function show(row){
+    clearMemberNetworks();
     ++revision;viewId=row.id;
     progressRows=[];bulk=null;
     get('collection-dialog-heading').textContent=row.title;
@@ -186,6 +190,13 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
       }
       line.append(status);
       members.append(line);
+      if(work.kind==='tv'){
+        const platforms=make('div');
+        platforms.hidden=true;
+        line.append(platforms);
+        const stop=paintMemberNetworks?.(platforms,work,()=>dialog.close());
+        if(stop)networkObservers.push(stop);
+      }
     }
     if(row.members.length)edit.append(members);
     if(!row.members.length) edit.append(make('p','这个合集还没有成员。','meta'));

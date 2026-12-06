@@ -18,6 +18,7 @@ let pagePins = {};
 try { const stored=JSON.parse(localStorage.getItem('namer-page-pins-v1')||'{}'); if(stored&&typeof stored==='object'&&!Array.isArray(stored))pagePins=stored; } catch {}
 function pinned(scope,key){return pagePins[scope]?.[String(key)]===true}
 function pinOrder(scope,items,keyFor){return [...items].sort((a,b)=>Number(pinned(scope,keyFor(b)))-Number(pinned(scope,keyFor(a))))}
+function collectionPinScope(filter){return 'tmdb-collections:'+filter}
 function pinButton(scope,key,redraw){
   const button=document.createElement('button');button.type='button';button.className='mini-button item-pin';
   const paint=()=>{const yes=pinned(scope,key);button.textContent=yes?'📌':'📍';button.setAttribute('aria-pressed',String(yes));button.setAttribute('aria-label',yes?'取消置顶':'置顶');button.title=yes?'取消置顶':'置顶'};
@@ -191,17 +192,18 @@ function progressMarkup(item) {
 function workNetworks(item) {
   return Array.isArray(item?.networks) ? item.networks.filter(network=>Number.isSafeInteger(network?.id)&&network.id>0&&network.name) : [];
 }
-function paintNetworkButtons(host,item) {
+function paintNetworkButtons(host,item,{compact=false,beforeNavigate}={}) {
   const logos=workNetworks(item).map(network=>{
     const button=miniAction('',event=>{
       event?.stopPropagation();
+      beforeNavigate?.();
       showShelfNetwork(network);
     });
     button.className='network-logo-button';
     button.title=network.name+' · 查看库中剧集';
     button.setAttribute('aria-label',button.title);
     const fallback=document.createElement('span');fallback.className='network-logo-placeholder';
-    fallback.setAttribute('aria-hidden','true');fallback.textContent='📺';
+    fallback.setAttribute('aria-hidden','true');fallback.textContent=network.name;
     const cdn=editionImage(network.logoPath,'w154');
     if(cdn){
       const logo=document.createElement('img');
@@ -216,7 +218,7 @@ function paintNetworkButtons(host,item) {
     }else button.append(fallback);
     return button;
   });
-  host.className='network-logos';host.hidden=!logos.length;
+  host.className='network-logos'+(compact?' network-logos-compact':'');host.hidden=!logos.length;
   host.setAttribute('aria-label','播出平台');host.setAttribute('role','group');
   host.replaceChildren(...logos);
 }
@@ -299,7 +301,10 @@ function renderShelf(items) {
       const p=document.createElement('p');p.className='shelf-empty';
       p.textContent=query?'没有匹配的作品。':collection?'暂无符合条件的合集。可搜索 TMDb 官方合集，或新建自己的合集。':'暂无符合条件的电影。可在检索结果的详情里标记观看状态。';
       host.append(p);
-    } else host.append(...selected.map(editionCoverCard));
+    } else {
+      const ordered=collection?pinOrder(collectionPinScope(shelfFilter),selected,row=>String(row.id)):selected;
+      host.append(...ordered.map(editionCoverCard));
+    }
     paintSavedControls();
     return;
   }
@@ -668,6 +673,36 @@ function collectionMemberArtwork(work){
   return {poster:editionImage(saved?.posterPath||work.posterPath,'w154'),
     logo:editionImage(saved?.logoPath||work.logoPath,'w300'),rating:saved?.rating||work.rating};
 }
+function paintCollectionNetworks(host,work,beforeNavigate){
+  const saved=memberWatchRecord(work);
+  const source=workNetworks(saved).length?saved:work;
+  const paint=item=>paintNetworkButtons(host,item,{compact:true,beforeNavigate});
+  if(workNetworks(source).length){paint(source);return;}
+  if(!globalThis.IntersectionObserver||!/^\d{1,9}$/.test(String(work.id)))return;
+  const observer=new IntersectionObserver(entries=>{
+    if(!entries.some(e=>e.isIntersecting))return;
+    observer.disconnect();
+    if(host.isConnected)queueCollectionNetwork(host,work.id,paint);
+  });
+  observer.observe(host.parentElement);
+  return ()=>observer.disconnect();
+}
+const collectionNetworkQueue=[];
+let collectionNetworkActive=0;
+function queueCollectionNetwork(host,id,paint){
+  collectionNetworkQueue.push({host,id,paint});
+  drainCollectionNetworks();
+}
+function drainCollectionNetworks(){
+  while(collectionNetworkActive<2&&collectionNetworkQueue.length){
+    const {host,id,paint}=collectionNetworkQueue.shift();
+    if(!host.isConnected)continue;
+    ++collectionNetworkActive;
+    getSeriesSummary(String(id)).then(data=>{if(host.isConnected)paint(data);}).catch(()=>{}).finally(()=>{
+      --collectionNetworkActive;drainCollectionNetworks();
+    });
+  }
+}
 function collectionWatchProgress(item){
   const unique=new Map((item.members||[]).map(work=>[work.kind+':'+work.id,work]));
   const members=[...unique.values()];
@@ -853,7 +888,15 @@ function editionCoverCard(item) {
     tools.append(actions);
   } else {
     tools.append(otherShelfActions(item),favorite);
-    if(!collection)tools.append(collectionPickButton(item));
+    if(collection)tools.append(pinButton(collectionPinScope(shelfFilter),String(item.id),() => {
+      const restoreFocus=tools.contains?.(document.activeElement);
+      renderShelf([...savedSeries.values()]);
+      if(restoreFocus){
+        const replacement=Array.from($('#series-shelf-list').children).find(row=>row.firstElementChild?.dataset.workkey===open.dataset.workkey);
+        replacement?.querySelector('.item-pin')?.focus({preventScroll:true});
+      }
+    }));
+    else tools.append(collectionPickButton(item));
   }
   card.append(open,tools);
   if (hasProgress) {
@@ -2092,7 +2135,7 @@ $('#watched-remove').addEventListener('click', () => {
   const scope=$('#watched-scope').value;
   if (watchRecord(watchedEditingId,scope) && confirm(`🗑 移除「${completionLabel(scope===''?null:Number(scope))}」的完看日期和评分？其他季与收藏不受影响。`)) return saveWatchRecord(false);
 });
-collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,memberArtwork:collectionMemberArtwork,redrawShelf:()=>renderShelf([...savedSeries.values()]),
+collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,memberArtwork:collectionMemberArtwork,paintMemberNetworks:paintCollectionNetworks,redrawShelf:()=>renderShelf([...savedSeries.values()]),
   missingSeries:members=>seriesShelfLoaded?members.filter(work=>work.kind==='tv'&&!savedSeries.has(String(work.id))).length:null,
   applySeries:reply=>{seriesShelfLoaded=true;renderShelf(reply.items);if(reply.artwork_pending)scheduleShelfRefresh();},notice:toast});
 $$('[data-shelf-kind]').forEach(button=>button.addEventListener('click',()=>{
