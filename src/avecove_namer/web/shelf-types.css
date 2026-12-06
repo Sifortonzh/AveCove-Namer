@@ -60,3 +60,11 @@
 .shelf-network-filter > span { min-width:0; overflow-wrap:anywhere; }
 .work-trailer-panel { padding-block:8px; }
 .work-trailer-panel iframe { display:block; width:100%; aspect-ratio:16 / 9; border:0; border-radius:9px; background:#121b23; margin-bottom:8px; }
+.collection-sheet,.collection-bulk { padding:10px; margin:10px 0; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.collection-sheet summary { cursor:pointer; font-weight:650; }
+.collection-sheet-preview-list { max-height:230px; overflow:auto; overflow-wrap:anywhere; padding:6px 0; }
+.collection-sheet-preview-list div { border-bottom:1px solid var(--line); padding:5px 2px; }
+.collection-bulk { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.collection-bulk strong { margin-inline-end:auto; }
+.theme-setting { display:inline-flex; gap:5px; align-items:center; flex-wrap:nowrap; }
+.theme-setting select { width:auto; padding:5px 7px; }

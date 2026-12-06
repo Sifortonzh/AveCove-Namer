@@ -7,6 +7,7 @@ from .dashboard import _path_art
 from .shelf import WATCH_CHOICES, select_watch_state, watch_date
 
 ID = re.compile(r'[1-9][0-9]{0,8}')
+COLLECTION_MEMBER_LIMIT = 300
 STATES = {'favorite','queued','watching','watched','dropped','archive','restore'}
 
 
@@ -92,7 +93,7 @@ def official_collection(item):
 def collection_edit(rows, payload, prepared=None):
     action = payload.get('action')
     ident = str(payload.get('id') or '')
-    if action in {'import','create'}:
+    if action in {'import','create','importSheet'}:
         if action == 'import':
             ident = prepared['id']
             if ident in rows:
@@ -100,11 +101,17 @@ def collection_edit(rows, payload, prepared=None):
             row = prepared
         else:
             ident = 'custom:'+uuid.uuid4().hex
-            row = {'id':ident,'kind':'collection','source':'custom','members':[prepared] if prepared else []}
+            members = prepared if action == 'importSheet' else [prepared] if prepared else []
+            row = {'id':ident,'kind':'collection','source':'custom','members':members}
         if len(rows)>=300:
             raise ValueError('合集数量已达上限')
-        if action == 'create':
+        if action != 'import':
             row['title'] = collection_title(payload)
+        if action == 'importSheet':
+            existing = next((item for item in rows.values() if item.get('source') == 'custom'
+                             and item.get('title') == row['title'] and item.get('members') == row['members']),None)
+            if existing:
+                return existing['id']
         row['updatedAt'] = int(time.time())
         rows[ident] = row
         return ident
@@ -119,7 +126,7 @@ def collection_edit(rows, payload, prepared=None):
         if action == 'add':
             same = lambda work: work['id']==prepared['id'] and work['kind']==prepared['kind']
             if not any(same(work) for work in row['members']):
-                if len(row['members'])>=120:
+                if len(row['members'])>=COLLECTION_MEMBER_LIMIT:
                     raise ValueError('合集成员已达上限')
                 row['members'].append(prepared)
         if action == 'remove':

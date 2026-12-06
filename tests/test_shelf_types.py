@@ -1,4 +1,5 @@
 import threading
+import base64
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -28,6 +29,25 @@ class ShelfTypesTests(unittest.TestCase):
             tmdb.details.return_value = {'id':12,'name':'Example','vote_average':8.2,'poster_path':'/art.jpg'}
             row=app.shelf_collections(payload)['items'][0]
             self.assertEqual((row['members'][0]['id'],row['members'][0]['rating']),('12',8.2))
+
+    def test_sheet_preview_confirm_retry_and_bulk_add_only_missing_tv(self):
+        with TemporaryDirectory() as tmp:
+            app = self.app(Path(tmp))
+            csv = 'tmdb_id,kind,title\n12,tv,Existing\n13,tv,New\n12,movie,Film\n'
+            request = {'action':'importSheet','format':'csv','data':base64.b64encode(csv.encode()).decode(),'title':'Example'}
+            self.assertEqual(len(app.shelf_collections(request)['members']),3)
+            self.assertEqual(app.shelf_collections()['items'],[])
+            created=app.shelf_collections({**request,'confirm':True})['changedId']
+            self.assertEqual(app.shelf_collections({**request,'confirm':True})['changedId'],created)
+            app.series_shelf.request({'id':'12','action':'watched','enabled':True,'watchedDate':'2026-01-01'})
+            result=app.collection_to_series({'id':created,'state':'queued'})
+            self.assertEqual(result['added'],1)
+            self.assertTrue(app.series_shelf.read()['13']['queued'])
+            self.assertEqual(app.series_shelf.read()['12']['watchedDate'],'2026-01-01')
+            self.assertEqual(app.collection_to_series({'id':created,'state':'watching'})['added'],0)
+            self.assertTrue(app.series_shelf.read()['13']['queued'])
+            self.assertEqual(app.movie_favorites()['items'],[])
+            app.tmdb.assert_not_called()
 
     def test_mutually_exclusive_movie_choices_keep_completion_date(self):
         with TemporaryDirectory() as tmp:

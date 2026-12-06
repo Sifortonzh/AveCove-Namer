@@ -26,7 +26,7 @@ async function shrinkCollectionCover(file){
     throw Error('图片压缩后仍太大，请选更小的图片');
   }finally{URL.revokeObjectURL(url);}
 }
-globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,memberArtwork,redrawShelf,notice}) => {
+globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompletion,memberArtwork,redrawShelf,missingSeries,applySeries,notice}) => {
   const get=id=>document.getElementById(id);
   const make=(tag,text,css)=>{
     const node=document.createElement(tag);
@@ -36,7 +36,13 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
   };
   const dialog=get('shelf-collection-dialog'), create=get('collection-create'), edit=get('collection-edit');
   const feedback=get('collection-feedback'), results=get('collection-search-results');
-  let revision=0, viewId='', progressRows=[], completion=null;
+  let revision=0, viewId='', progressRows=[], completion=null, bulk=null, sheetRequest=0, previewData=null;
+  const sheetForm=get('collection-sheet'), sheetFile=get('collection-sheet-file');
+  const sheetPreview=get('collection-sheet-preview'), sheetApply=get('collection-sheet-apply');
+  const sheetRows=get('collection-sheet-rows');
+  function resetSheet(){
+    ++sheetRequest;previewData=null;sheetApply.disabled=true;sheetRows.replaceChildren();
+  }
   const button=(text,run,type='button')=>{
     const node=make('button',text,'mini-button');node.type=type;
     if(run)node.onclick=run;
@@ -48,7 +54,8 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     label.append(input);return {label,input};
   }
   function newCollection(){
-    ++revision;viewId='';progressRows=[];completion=null;
+    ++revision;viewId='';progressRows=[];completion=null;bulk=null;
+    sheetForm.reset();resetSheet();sheetPreview.disabled=false;
     get('collection-dialog-heading').textContent='添加合集';
     create.hidden=false;edit.hidden=true;feedback.textContent='';
     results.replaceChildren();
@@ -71,12 +78,36 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
   }
   function show(row){
     ++revision;viewId=row.id;
-    progressRows=[];
+    progressRows=[];bulk=null;
     get('collection-dialog-heading').textContent=row.title;
     feedback.textContent='';create.hidden=true;edit.hidden=false;edit.replaceChildren();
     edit.append(make('p',(row.source==='tmdb'?'TMDb 官方合集':'自定义合集')+' · '+row.members.length+' 部','meta'));
     const summary=make('div',null,'collection-completion');
     completion=[summary,row];edit.append(summary);
+    if(row.members.some(work=>work.kind==='tv')){
+      const tools=make('div',null,'collection-bulk');
+      const count=make('strong');
+      let running=false;
+      const add=async(state)=>{
+        if(running||!missingSeries(row.members))return;
+        const rev=revision;
+        running=true;refresh();
+        try{
+          const result=await api('/api/shelf/collections/add-series',{id:row.id,state});
+          applySeries(result);
+          if(rev===revision&&dialog.open)feedback.textContent=result.added?`已加入 ${result.added} 部剧集`:'没有新的剧集可加入';
+        }catch(error){if(rev===revision&&dialog.open)feedback.textContent=error.message;}
+        finally{running=false;if(rev===revision)refresh();}
+      };
+      const queued=button('🕒 加入待看',()=>add('queued'));
+      const watching=button('👀 加入在看',()=>add('watching'));
+      tools.append(count,queued,watching);edit.append(tools);
+      bulk=()=>{
+        const missing=missingSeries(row.members);
+        count.textContent=missing==null?'正在读取我的剧集':missing?`${missing} 部剧集未入库`:'合集剧集已全部入库';
+        queued.disabled=watching.disabled=running||!missing;
+      };
+    }
     const coverTools=make('div',null,'collection-cover-tools');
     const cover=globalThis.namerCollectionCover(row.id);
     if(cover){const img=make('img');img.alt='当前自定义封面';img.src=cover;coverTools.append(img);}
@@ -165,10 +196,11 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
   function refresh(){
     if(!dialog.open)return;
     if(completion)paintCompletion(...completion);
+    bulk?.();
     for(const [host,work] of progressRows)paintProgress(host,work);
   }
   async function pick(work){
-    const rev=++revision; viewId='pick'; progressRows=[];completion=null;
+    const rev=++revision; viewId='pick'; progressRows=[];completion=null;bulk=null;
     get('collection-dialog-heading').textContent='加入自定义合集';
     create.hidden=true;edit.hidden=false;edit.replaceChildren();
     feedback.textContent='正在读取合集…';
@@ -214,6 +246,44 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     event.preventDefault();
     save({action:'create',title:get('collection-custom-name').value},event.submitter || event.currentTarget.querySelector('button'));
   };
-  dialog.addEventListener('close',()=>{++revision;viewId='';progressRows=[];completion=null;});
+  sheetFile.onchange=resetSheet;
+  sheetPreview.onclick=async()=>{
+    resetSheet();
+    const request=sheetRequest, since=revision, file=sheetFile.files[0];
+    if(!file){sheetRows.textContent='请选择文件';return;}
+    const format=file.name.split('.').at(-1).toLowerCase();
+    if(!['csv','xlsx'].includes(format)||file.size>44*1024){sheetRows.textContent='仅支持 44 KB 以内的 CSV 或 XLSX';return;}
+    sheetPreview.disabled=true;sheetRows.textContent='正在读取表格…';
+    try{
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      const payload={format,data:btoa(binary)};
+      const result=await api('/api/shelf/collections/sheet',payload);
+      if(since!==revision||request!==sheetRequest)return;
+      sheetRows.replaceChildren(make('strong',`${result.members.length} 部 · ${result.duplicates} 行重复 · ${result.errors.length} 行无效`));
+      if(result.errors.length)sheetRows.append(make('p',result.errors.join('；')));
+      const preview=make('div',null,'collection-sheet-preview-list');
+      for(const work of result.members)preview.append(make('div',`${work.kind==='tv'?'📺':'🎬'} ${work.title} ${work.year} · TMDb ${work.id}`));
+      sheetRows.append(preview);
+      if(result.members.length&&!result.errors.length){previewData=payload;sheetApply.disabled=false;}
+    }catch(error){if(since===revision&&request===sheetRequest)sheetRows.textContent=error.message;}
+    finally{if(since===revision)sheetPreview.disabled=false;}
+  };
+  sheetForm.onsubmit=async event=>{
+    event.preventDefault();
+    if(!previewData||sheetApply.disabled)return;
+    const rev=revision;
+    sheetApply.disabled=sheetPreview.disabled=sheetFile.disabled=true;
+    try{
+      const result=await api('/api/shelf/collections/sheet',{...previewData,title:get('collection-sheet-name').value,confirm:true});
+      apply(result.items);
+      if(rev!==revision||!dialog.open)return;
+      const created=result.items.find(row=>row.id===result.changedId);
+      if(created){show(created);feedback.textContent=`已导入 ${created.members.length} 部作品`;}
+    }catch(error){if(rev===revision)sheetRows.textContent=error.message;}
+    finally{sheetApply.disabled=!previewData;sheetPreview.disabled=sheetFile.disabled=false;}
+  };
+  dialog.addEventListener('close',()=>{++revision;viewId='';progressRows=[];completion=null;bulk=null;resetSheet();});
   return {show,pick,refresh};
 };

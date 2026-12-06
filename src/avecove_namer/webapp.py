@@ -540,6 +540,14 @@ class App:
             prepared = official_collection(self.tmdb().collection(int(expected)))
             if prepared['tmdbId'] != expected:
                 raise ValueError('TMDb 返回了不同的合集编号')
+        if action == 'importSheet':
+            from .collection_sheet import preview_sheet
+            preview = preview_sheet(payload)
+            if payload.get('confirm') is not True:
+                return preview
+            if preview['errors'] or not preview['members']:
+                raise ValueError('有无效作品行，请修改表格后重新预览')
+            prepared = preview['members']
         if action == 'add' or (action == 'create' and 'mediaId' in payload):
             ident = media_id(payload.get('mediaId'))
             kind = payload.get('kind')
@@ -558,6 +566,13 @@ class App:
                 changed = collection_edit(rows,payload,prepared)
                 write_private_json(path,rows)
         return {'items':sorted(rows.values(),key=lambda row:-row.get('updatedAt',0)), 'changedId':changed}
+
+    def collection_to_series(self, payload):
+        ident = str(payload.get('id') or '')
+        collection = next((row for row in self.shelf_collections()['items'] if row['id'] == ident), None)
+        if collection is None:
+            raise ValueError('合集不存在，请刷新')
+        return self.series_shelf.add_missing(collection['members'], payload.get('state'))
 
     def work_detail(self, query: dict[str, list[str]]) -> dict[str, Any]:
         kind, ident = query.get('kind', [''])[0], query.get('id', [''])[0]
@@ -2683,9 +2698,9 @@ def handler_factory(app: App):
             self.end_headers()
             self.wfile.write(body)
 
-        def read_json(self) -> dict[str, Any]:
+        def read_json(self, max_body=MAX_BODY) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length") or 0)
-            if length < 1 or length > MAX_BODY:
+            if length < 1 or length > max_body:
                 raise ValueError("请求内容大小无效")
             value = json.loads(self.rfile.read(length))
             if not isinstance(value, dict):
@@ -2802,6 +2817,12 @@ def handler_factory(app: App):
 
         def do_POST(self) -> None:
             try:
+                path = routed_path(self.path)
+                if path == '/api/shelf/collections/sheet':
+                    payload = self.read_json(60 * 1024)
+                    payload['action'] = 'importSheet'
+                    self.json_response(HTTPStatus.OK, app.shelf_collections(payload))
+                    return
                 routes = {
                     "/api/namer/handoff/ack": app.handoff_inbox.request,
                     "/api/namer/arrivals/retry": app.retry_arrival,
@@ -2819,6 +2840,7 @@ def handler_factory(app: App):
                     "/api/work/favorites": app.movie_favorites,
                     "/api/shelf/collections": app.shelf_collections,
                     "/api/shelf/collections/search": app.search_shelf_collections,
+                    "/api/shelf/collections/add-series": app.collection_to_series,
                     "/api/automation": app.set_automation,
                     "/api/namer/plan": app.create_plan,
                     "/api/namer/plan/review": app.review_namer_plan,
@@ -2829,7 +2851,7 @@ def handler_factory(app: App):
                     "/api/watch/recommendations": app.watch_recommendations,
                     "/api/watch/trailer": app.watch_trailer,
                 }
-                action = routes.get(routed_path(self.path))
+                action = routes.get(path)
                 if not action:
                     self.json_response(HTTPStatus.NOT_FOUND, {"error": "接口不存在"})
                     return

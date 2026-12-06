@@ -490,9 +490,12 @@ const tvDirectories = ['01美', '01中', '01韩', '01日', '01台', '01英', '01
 const movieDirectories = ['01国', '01外'];
 const animeDirectories = {115:['01中','01日','01美'], GuangYa:['01中','01日'], 123:['01中'], Baidu:['01中','01日']};
 
+let themeMode='auto';
+try { const stored=localStorage.getItem('namer.theme.v1'); if(['auto','light','dark'].includes(stored))themeMode=stored; } catch {}
 function applyScene() {
   const hour = new Date().getHours();
-  const scene = hour < 5 || hour >= 21 ? 'night' : hour < 11 ? 'morning' : hour < 17 ? 'day' : 'evening';
+  const automatic = hour < 5 || hour >= 21 ? 'night' : hour < 11 ? 'morning' : hour < 17 ? 'day' : 'evening';
+  const scene = globalThis.namerScene?.(themeMode) || (themeMode==='dark'?'night':themeMode==='light'?'day':automatic);
   document.documentElement.dataset.scene = scene;
   const colors = { morning:'#fff5e9', day:'#edf5fb', evening:'#f7eef4', night:'#090b10' };
   document.querySelector('meta[name="theme-color"]').content = colors[scene];
@@ -1997,6 +2000,15 @@ $('#litepan-changes-ack').addEventListener('click', async () => {
 });
 
 applyScene();
+$('#theme-choice').value=themeMode;
+$('#theme-choice').addEventListener('change',()=>{
+  const value=$('#theme-choice').value;
+  if(!['auto','light','dark'].includes(value))return;
+  themeMode=value;
+  try{localStorage.setItem('namer.theme.v1',value);}catch{}
+  applyScene();
+});
+globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',applyScene);
 setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
 function enqueueFromHome(item) {
@@ -2080,7 +2092,9 @@ $('#watched-remove').addEventListener('click', () => {
   const scope=$('#watched-scope').value;
   if (watchRecord(watchedEditingId,scope) && confirm(`🗑 移除「${completionLabel(scope===''?null:Number(scope))}」的完看日期和评分？其他季与收藏不受影响。`)) return saveWatchRecord(false);
 });
-collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,memberArtwork:collectionMemberArtwork,redrawShelf:()=>renderShelf([...savedSeries.values()]),notice:toast});
+collectionUI=globalThis.createCollectionShelf?.({api,apply:applyCollections,openWork:openEditionDetail,paintProgress:paintCollectionProgress,paintCompletion:paintCollectionCompletion,memberArtwork:collectionMemberArtwork,redrawShelf:()=>renderShelf([...savedSeries.values()]),
+  missingSeries:members=>seriesShelfLoaded?members.filter(work=>work.kind==='tv'&&!savedSeries.has(String(work.id))).length:null,
+  applySeries:reply=>{seriesShelfLoaded=true;renderShelf(reply.items);if(reply.artwork_pending)scheduleShelfRefresh();},notice:toast});
 $$('[data-shelf-kind]').forEach(button=>button.addEventListener('click',()=>{
   const target=button.dataset.shelfKind;
   if(!Object.hasOwn(filtersByKind,target))return;

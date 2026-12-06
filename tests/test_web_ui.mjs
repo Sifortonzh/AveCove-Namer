@@ -52,6 +52,11 @@ const context = vm.createContext({
 });
 vm.runInContext(fs.readFileSync(new URL('../src/avecove_namer/web/app.js', import.meta.url), 'utf8'), context);
 assert.equal(vm.runInContext("watchChoice({watched:true,queued:true})",context),'queued');
+element('#theme-choice').value='dark';element('#theme-choice').listeners.change();
+assert.equal(context.document.documentElement.dataset.scene,'night');
+assert.equal(pinStorage.get('namer.theme.v1'),'dark');
+element('#theme-choice').value='light';element('#theme-choice').listeners.change();
+assert.equal(context.document.documentElement.dataset.scene,'day');
 assert.equal(vm.runInContext("shelfStateSelected({watched:true,watchState:'watching'},'watched')",context),false);
 assert.match(vm.runInContext("episodeAirDate('2026-12-06')",context),/<time datetime="2026-12-06">/);
 assert.equal(vm.runInContext("episodeAirDate('<tag>')",context),'播出日期未知');

@@ -8,17 +8,21 @@
   <link rel="icon" type="image/svg+xml" href="namer-icon.svg?v=1.0.0">
   <title>AveCove Namer</title>
   <script>
-    (() => {
-      const hour = new Date().getHours();
-      document.documentElement.dataset.scene = hour < 5 || hour >= 21 ? 'night' : hour < 11 ? 'morning' : hour < 17 ? 'day' : 'evening';
-    })();
+    globalThis.namerScene = (mode) => {
+      if (!mode) try { mode=localStorage.getItem('namer.theme.v1'); } catch {}
+      if (mode==='dark' || (mode!=='light' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches)) return 'night';
+      if (mode==='light' || globalThis.matchMedia?.('(prefers-color-scheme: light)').matches) return 'day';
+      const hour=new Date().getHours();
+      return hour<5||hour>=21?'night':hour<11?'morning':hour<17?'day':'evening';
+    };
+    document.documentElement.dataset.scene=globalThis.namerScene();
   </script>
   <link rel="stylesheet" href="styles.css?v=1.1.6">
   <link rel="stylesheet" href="home.css?v=1.0.10">
   <link rel="stylesheet" href="edition.css?v=1.1.5">
   <link rel="stylesheet" href="subtitle-groups.css?v=1">
   <link rel="stylesheet" href="studio.css?v=1.1.1">
-  <link rel="stylesheet" href="shelf-types.css?v=1.1.8">
+  <link rel="stylesheet" href="shelf-types.css?v=1.1.9">
 </head>
 <body>
   <div class="shell">
@@ -200,6 +204,7 @@
         <div class="footer-meta">
           <span>© 2026 Sifortonzh · AveCove Namer</span>
           <div class="footer-links">
+            <label class="theme-setting">外观 <select id="theme-choice" aria-label="网站外观"><option value="auto">跟随系统</option><option value="light">☀️ 浅色</option><option value="dark">🌙 深色</option></select></label>
             <a href="https://github.com/Sifortonzh/AveCove-Namer">项目源码</a>
             <a href="https://github.com/Sifortonzh/AveCove-Namer/blob/main/LICENSE">MIT 许可</a>
             <a href="https://www.themoviedb.org/">资料：TMDb</a>
@@ -296,6 +301,19 @@
         <form class="collection-form" id="collection-tmdb-search"><label>TMDb 官方合集<input id="collection-query" type="search" placeholder="例如：哈利·波特，或合集 ID" required maxlength="120"></label><button class="mini-button" type="submit">搜索</button></form>
         <div id="collection-search-results" aria-live="polite"></div>
         <form class="collection-form" id="collection-create-custom"><label>自定义合集<input id="collection-custom-name" type="text" placeholder="输入合集名称" required maxlength="120"></label><button class="mini-button" type="submit">新建</button></form>
+        <details class="collection-sheet">
+          <summary>📄 导入 CSV / Excel</summary>
+          <form id="collection-sheet">
+            <div class="collection-form">
+              <label>合集名称<input id="collection-sheet-name" maxlength="120" required></label>
+              <label>表格<input id="collection-sheet-file" type="file" accept=".csv,.xlsx" required></label>
+              <button class="mini-button" type="button" id="collection-sheet-preview">预览</button>
+              <button class="primary" type="submit" id="collection-sheet-apply" disabled>确认导入</button>
+            </div>
+            <p>表头：TMDb ID、类型、片名、年份。用 TMDb 作品链接可省略类型。预览只校验表格，不联网匹配作品。</p>
+            <div id="collection-sheet-rows" aria-live="polite"></div>
+          </form>
+        </details>
       </div>
       <div id="collection-edit" hidden></div>
     </div>
@@ -304,7 +322,7 @@
   <script src="home.js?v=1.1.1" defer></script>
   <script src="subtitle-groups.js?v=1" defer></script>
   <script src="studio.js?v=1.1.3" defer></script>
-  <script src="shelf-collections.js?v=1.1.8" defer></script>
-  <script src="app.js?v=1.1.8" defer></script>
+  <script src="shelf-collections.js?v=1.1.9" defer></script>
+  <script src="app.js?v=1.1.9" defer></script>
 </body>
 </html>

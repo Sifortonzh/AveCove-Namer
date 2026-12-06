@@ -112,6 +112,27 @@ class SeriesShelf:
             return {}
         return json.loads(self.path.read_text(encoding='utf-8'))
 
+    def add_missing(self, members, state):
+        if state not in ('queued','watching'):
+            raise ValueError('请选择在看或待看')
+        added = 0
+        with self.lock:
+            rows = self.read()
+            for work in members:
+                if work.get('kind') != 'tv':
+                    continue
+                ident = str(work['id'])
+                if ident in rows or not ident.isascii() or not ident.isdecimal() or not 0 < int(ident) < 100000000:
+                    continue
+                row = {'id':ident, 'title':str(work.get('title') or 'TMDb '+ident)[:250],
+                       'favorite':False,'updatedAt':int(time.time())}
+                select_watch_state(row, state, True)
+                rows[ident] = row
+                added += 1
+            if added:
+                self.write(rows)
+        return {**self.request(), 'added':added}
+
     def request(self, payload=None):
         with self.lock:
             rows = self.read()
