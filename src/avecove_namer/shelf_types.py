@@ -90,6 +90,30 @@ def official_collection(item):
     return row
 
 
+def add_to_collections(rows, payload, prepared):
+    ids = payload.get('ids')
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 300 or any(
+        not isinstance(ident, str) or not 1 <= len(ident) <= 128 for ident in ids
+    ):
+        raise ValueError('请选择要加入的自定义合集')
+    targets = []
+    key = (prepared['kind'], prepared['id'])
+    for ident in dict.fromkeys(ids):
+        row = rows.get(ident)
+        if row is None or row.get('source') != 'custom' or row.get('shelfHidden'):
+            raise ValueError('所选合集已不可编辑，请刷新后重试')
+        if any((item['kind'], item['id']) == key for item in row['members']):
+            continue
+        if len(row['members']) >= COLLECTION_MEMBER_LIMIT:
+            raise ValueError(f'「{row["title"]}」成员已达上限，本次未加入任何合集')
+        targets.append(row)
+    stamp = int(time.time())
+    for row in targets:
+        row['members'].append(dict(prepared))
+        row['updatedAt'] = stamp
+    return len(targets)
+
+
 def collection_edit(rows, payload, prepared=None):
     action = payload.get('action')
     ident = str(payload.get('id') or '')

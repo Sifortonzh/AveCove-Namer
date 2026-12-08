@@ -258,6 +258,36 @@ async function loadMovieFavorites() {
     if (detail.open && editionDetailItem?.kind === 'movie') setDetailFavorite(editionDetailItem);
   } catch {}
 }
+function unassignedSeries(items,collections){
+  const assigned=new Set(collections.flatMap(row=>row.members
+    .filter(work=>work.kind==='tv').map(work=>String(work.id))));
+  return items.filter(item=>!item.shelfHidden&&!assigned.has(String(item.id)));
+}
+function renderUnassignedSeries(){
+  const section=$('#unassigned-series'), heading=$('#unassigned-series-summary'), list=$('#unassigned-series-list');
+  section.hidden=shelfKind!=='collection';
+  if(section.hidden)return;
+  list.replaceChildren();
+  if(!seriesShelfLoaded||!collectionsLoaded){
+    heading.textContent='未加入合集的剧集';
+    if(section.open)list.textContent='等待剧集和合集列表加载。';
+    return;
+  }
+  const query=normalizeShelfSearch($('#shelf-search').value);
+  const rows=unassignedSeries([...savedSeries.values()],[...collectionItems.values()]);
+  const visible=query?rows.filter(item=>shelfTitleMatches(item,query)):rows;
+  heading.textContent=`未加入合集的剧集 · ${visible.length}`;
+  if(!section.open)return;
+  if(!visible.length){list.textContent=query?'没有匹配的未入组剧集。':'没有未入组的剧集。';return;}
+  for(const item of visible){
+    const title=item.title||item.originalTitle||`TMDb ${item.id}`;
+    const work={...item,kind:'tv',title};
+    const line=document.createElement('div');line.className='unassigned-series-row';
+    const info=document.createElement('span');
+    info.textContent=[title,item.year].filter(Boolean).join(' · ');
+    line.append(info,collectionPickButton(work));list.append(line);
+  }
+}
 function renderShelf(items) {
   savedSeries = new Map(items.map(item => [String(item.id), item]));
   collectionUI?.refresh();
@@ -281,6 +311,7 @@ function renderShelf(items) {
     button.setAttribute('aria-pressed',String(button.dataset.shelfFilter===shelfFilter));
   });
   $('#shelf-collection-tools').hidden=shelfKind!=='collection';
+  renderUnassignedSeries();
   if(shelfKind!=='tv'){
     const collection=shelfKind==='collection';
     const records=[...(collection?collectionItems:movieFavorites).values()];
@@ -2169,3 +2200,4 @@ $('#shelf-search').addEventListener('input',event => {
   if (!event.isComposing) renderShelf([...savedSeries.values()]);
 });
 $('#shelf-search').addEventListener('compositionend',() => renderShelf([...savedSeries.values()]));
+$('#unassigned-series').addEventListener('toggle',renderUnassignedSeries);

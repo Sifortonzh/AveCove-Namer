@@ -531,7 +531,7 @@ class App:
 
     def shelf_collections(self, payload=None):
         from .directory_index import write_private_json
-        from .shelf_types import collection_edit, media_id, member, official_collection
+        from .shelf_types import add_to_collections, collection_edit, media_id, member, official_collection
         path = self.series_shelf.path.with_name('collections-shelf.json')
         action = (payload or {}).get('action')
         prepared = None
@@ -548,7 +548,7 @@ class App:
             if preview['errors'] or not preview['members']:
                 raise ValueError('有无效作品行，请修改表格后重新预览')
             prepared = preview['members']
-        if action == 'add' or (action == 'create' and 'mediaId' in payload):
+        if action in {'add','addMany'} or (action == 'create' and 'mediaId' in payload):
             ident = media_id(payload.get('mediaId'))
             kind = payload.get('kind')
             if kind not in {'movie','tv'}:
@@ -556,16 +556,23 @@ class App:
             prepared = member(kind, self.tmdb().details(int(ident),kind,'zh-CN'))
             if prepared['id'] != ident:
                 raise ValueError('TMDb 返回了不同的作品编号')
-        changed = None
+        changed = added = None
         with self._namer_completed_lock:
             try:
                 rows = json.loads(path.read_text(encoding='utf-8'))
             except FileNotFoundError:
                 rows = {}
-            if payload is not None:
+            if action == 'addMany':
+                added = add_to_collections(rows,payload,prepared)
+                if added:
+                    write_private_json(path,rows)
+            elif payload is not None:
                 changed = collection_edit(rows,payload,prepared)
                 write_private_json(path,rows)
-        return {'items':sorted(rows.values(),key=lambda row:-row.get('updatedAt',0)), 'changedId':changed}
+        result = {'items':sorted(rows.values(),key=lambda row:-row.get('updatedAt',0)), 'changedId':changed}
+        if added is not None:
+            result['addedCount'] = added
+        return result
 
     def collection_to_series(self, payload):
         ident = str(payload.get('id') or '')

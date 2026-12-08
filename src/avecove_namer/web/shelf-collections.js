@@ -211,6 +211,7 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     for(const [host,work] of progressRows)paintProgress(host,work);
   }
   async function pick(work){
+    clearMemberNetworks();
     const rev=++revision; viewId='pick'; progressRows=[];completion=null;bulk=null;
     get('collection-dialog-heading').textContent='加入自定义合集';
     create.hidden=true;edit.hidden=false;edit.replaceChildren();
@@ -220,21 +221,54 @@ globalThis.createCollectionShelf = ({api,apply,openWork,paintProgress,paintCompl
     const name=field('新建自定义合集'), submit=button('新建并加入',null,'submit');
     form.append(name.label,submit);
     form.onsubmit=e=>{e.preventDefault();save({action:'create',title:name.input.value,mediaId:String(work.id),kind:work.kind},submit,true);};
-    edit.append(form);
-    const existing=make('div');edit.append(existing);
+    const membership=make('section',null,'collection-pick-membership');
+    const existing=make('form',null,'collection-pick');
+    edit.append(membership,existing,form);
     try{
       const {items}=await api('/api/shelf/collections');
       if(rev!==revision||!dialog.open)return;
       feedback.textContent='';
-      const custom=items.filter(row=>row.source==='custom'&&!row.shelfHidden);
+      const joined=items.filter(row=>row.members.some(member=>member.kind===work.kind&&String(member.id)===String(work.id)));
+      const joinedIds=new Set(joined.map(row=>row.id));
+      membership.append(make('h3',`已加入的合集 · ${joined.length}`));
+      if(joined.length){
+        const names=make('ul');
+        for(const row of joined)names.append(make('li',row.title+(row.shelfHidden?'（已归档）':'')));
+        membership.append(names);
+      }else membership.append(make('p','这部作品尚未加入合集。','meta'));
+      const custom=items.filter(row=>row.source==='custom'&&!row.shelfHidden&&!joinedIds.has(row.id));
+      if(!custom.length){existing.append(make('p','没有其他可加入的自定义合集。','meta'));return;}
+      const list=make('fieldset',null,'collection-pick-list');
+      list.append(make('legend','选择已有合集'));
+      const selected=new Set();
+      const add=button('加入所选合集',null,'submit');add.classList.add('primary');add.disabled=true;
+      let saving=false;
+      const sync=()=>{
+        add.disabled=saving||!selected.size;
+        add.textContent=selected.size?`加入 ${selected.size} 个合集`:'加入所选合集';
+      };
       for(const row of custom){
-        const already=row.members.some(member=>member.kind===work.kind&&String(member.id)===String(work.id));
-        const add=button(already?'已加入':row.title,()=>save({action:'add',id:row.id,mediaId:String(work.id),kind:work.kind},add,true));
-        add.disabled=already;
-        if(already)add.title=row.title;
-        const line=make('div',null,'collection-member');line.append(add);existing.append(line);
+        const line=make('label',null,'collection-pick-choice');
+        const check=make('input');check.type='checkbox';
+        check.onchange=()=>{if(check.checked)selected.add(row.id);else selected.delete(row.id);sync();};
+        line.append(check,make('span',row.title));
+        list.append(line);
       }
-      if(!custom.length)existing.append(make('p','还没有可编辑的合集。','meta'));
+      existing.append(list,add);
+      existing.onsubmit=async e=>{
+        e.preventDefault();
+        if(saving||!selected.size||submit.disabled)return;
+        saving=true;list.disabled=true;submit.disabled=true;sync();
+        feedback.textContent='正在保存…';
+        try{
+          const saved=await api('/api/shelf/collections',{action:'addMany',ids:[...selected],mediaId:String(work.id),kind:work.kind});
+          apply(saved.items);
+          if(rev!==revision||!dialog.open)return;
+          dialog.close();
+          notice(saved.addedCount?`已加入 ${saved.addedCount} 个合集`:'所选合集已收录这部作品');
+        }catch(error){if(rev===revision)feedback.textContent=error.message;}
+        finally{saving=false;list.disabled=false;submit.disabled=false;sync();}
+      };
     }catch(error){if(rev===revision)feedback.textContent=error.message;}
   }
   get('open-collection-dialog').onclick=newCollection;

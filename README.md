@@ -6,7 +6,9 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.1.9
+## Current release: 1.1.11
+
+Add a series to multiple custom collections at once after checking its current memberships. Expand Unassigned series at the bottom of Collections to find saved, unarchived series that are not in any collection.
 
 Under Collections → Add collection, import a UTF-8 CSV or the first sheet of an XLSX (up to 300 works / 44 KiB). Include TMDb ID and type (movie / tv), with optional title and year. A TMDb movie or TV link can replace both ID and type. Preview validates the columns without searching TMDb or altering the shelf. Add missing TV members to Watching or Watch Later from the collection detail. Website appearance is selectable in the footer.
 

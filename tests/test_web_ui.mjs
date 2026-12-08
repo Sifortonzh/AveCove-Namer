@@ -451,3 +451,49 @@ assert.equal(element('#shelf-search').focused,true);
 element('#shelf-search').listeners.keydown({key:'Escape',preventDefault(){}});
 assert.equal(element('#shelf-search-field').hidden,true);
 assert.equal(element('#shelf-search-toggle').getAttribute('aria-expanded'),'false');
+
+assert.match(markup,/<details class="unassigned-series" id="unassigned-series" hidden>/);
+context.document.getElementById=id=>element('#'+id);
+vm.runInContext(fs.readFileSync(new URL('../src/avecove_namer/web/shelf-collections.js',import.meta.url),'utf8'),context);
+await vm.runInContext(`
+  const fixtures=[
+    {id:'first',kind:'collection',title:'可选择 A',source:'custom',members:[]},
+    {id:'joined',kind:'collection',title:'原有合集',source:'custom',members:[{id:'1',kind:'tv'}]},
+    {id:'second',kind:'collection',title:'可选择 B',source:'custom',members:[{id:'1',kind:'movie'}]},
+    {id:'archive',kind:'collection',title:'归档合集',source:'custom',shelfHidden:true,members:[{id:'1',kind:'tv'}]}
+  ];
+  let lastPickRequest, pickerFail=true;
+  shelfKind='collection';shelfFilter='all';seriesShelfLoaded=true;
+  renderShelf([{id:'1',title:'已入组'},{id:'2',title:'未入组',watched:true},{id:'3',title:'已归档',shelfHidden:true}]);
+  applyCollections(fixtures);
+  collectionUI=createCollectionShelf({api:async (path,payload)=>{
+    if(!payload)return {items:fixtures};
+    lastPickRequest=payload;
+    if(pickerFail)throw Error('暂时失败');
+    for(const row of fixtures.filter(row=>payload.ids.includes(row.id)))row.members.push({id:payload.mediaId,kind:payload.kind});
+    return {items:fixtures,addedCount:payload.ids.length};
+  },apply:applyCollections,notice:()=>{}});
+  collectionUI.pick({kind:'tv',id:'1'})
+`,context);
+assert.equal(element('#unassigned-series').hidden,false);
+assert.equal(element('#unassigned-series-summary').textContent,'未加入合集的剧集 · 1');
+assert.equal(element('#unassigned-series-list').children.length,0,'Collapsed list is not rendered');
+element('#unassigned-series').open=true;
+element('#unassigned-series').listeners.toggle();
+assert.equal(element('#unassigned-series-list').children[0].children[0].textContent,'未入组');
+const [existingMembership,collectionForm]=element('#collection-edit').children;
+assert.equal(existingMembership.children[0].textContent,'已加入的合集 · 2');
+assert.deepEqual(existingMembership.children[1].children.map(node=>node.textContent),['原有合集','归档合集（已归档）']);
+const [multiChoices,multiSubmit]=collectionForm.children;
+assert.equal(multiSubmit.disabled,true);
+assert.deepEqual(multiChoices.children.slice(1).map(node=>node.children[1].textContent),['可选择 A','可选择 B']);
+for(const row of multiChoices.children.slice(1)){row.children[0].checked=true;row.children[0].onchange();}
+await collectionForm.onsubmit({preventDefault(){}});
+assert.equal(element('#collection-feedback').textContent,'暂时失败');
+assert.equal(multiSubmit.textContent,'加入 2 个合集');
+vm.runInContext('pickerFail=false',context);
+await collectionForm.onsubmit({preventDefault(){}});
+assert.equal(vm.runInContext('JSON.stringify(lastPickRequest)',context),'{"action":"addMany","ids":["first","second"],"mediaId":"1","kind":"tv"}');
+assert.equal(element('#shelf-collection-dialog').open,false);
+vm.runInContext(`fixtures[0].members.push({id:2,kind:'tv'});applyCollections(fixtures)`,context);
+assert.equal(element('#unassigned-series-summary').textContent,'未加入合集的剧集 · 0');

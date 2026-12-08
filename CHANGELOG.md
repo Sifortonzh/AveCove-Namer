@@ -1,6 +1,6 @@
 # Changelog / 更新记录
 
-## 1.1.0–1.1.10 — 2026-12-07
+## 1.1.0–1.1.11 — 2026-12-08
 
 - Add an arrival radar that verifies explicit completion notices using one fresh work-directory listing, separately from the scheduled LitePan feed.
 - Compare indexed versions by film or series ID using folder labels and bounded cached filename samples.
@@ -15,6 +15,7 @@
 - Add one-step collection creation, wider member layouts, browser-local custom covers, inline TV trailers and clear episode air dates. Make current watch states exclusive while retaining historical completion records.
 - Preview and import CSV/XLSX into a custom collection, add only missing series to the watch shelf, and switch between system, light, and dark appearance.
 - Pin official or custom collections independently on each filtered view. Display transparent title and broadcaster logos, including compact broadcaster logos on collection series.
+- Show a work's current collections before selecting multiple custom destinations; add a collapsed list of unassigned series to the collection shelf.
 
 ## 1.0.1–1.0.10 — 2026-12-04
 
