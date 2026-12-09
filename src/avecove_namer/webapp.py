@@ -592,9 +592,24 @@ class App:
         return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
                 'backdropPath':work.get('backdrop_path'),
                 'rating':work.get('vote_average'),
+                'artworkLanguage':work.get('original_language'),
                 'imdbId':imdb_id if isinstance(imdb_id,str) and re.fullmatch(r'tt[0-9]{7,12}',imdb_id) else None,
                 **({'networks': series_networks(work)} if kind == 'tv' else {}),
                 'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
+
+    def work_logo(self, query):
+        from .tmdb import ranked_images
+        kind, ident = query.get('kind', [''])[0], query.get('id', [''])[0]
+        if kind not in {'tv','movie'} or not re.fullmatch(r'[1-9][0-9]{0,8}', ident):
+            raise ValueError('无效的 TMDb 作品编号')
+        language = query.get('language', [''])[0].lower()
+        candidates = self.tmdb()._get(f'/{kind}/{ident}/images', {}).get('logos') or []
+        for code in dict.fromkeys([language or 'en', 'en']):
+            logos = ranked_images([row for row in candidates if isinstance(row,dict)
+                                   and row.get('iso_639_1') == code], limit=1)
+            if logos:
+                return {'logoPath': logos[0]['file_path']}
+        return {'logoPath': ''}
 
     def work_versions(self, query):
         from .versions import compare_versions
@@ -2745,6 +2760,9 @@ def handler_factory(app: App):
                     return
                 if path == '/api/work/detail':
                     self.json_response(HTTPStatus.OK, app.work_detail(parse_qs(urlparse(self.path).query)))
+                    return
+                if path == '/api/work/logo':
+                    self.json_response(HTTPStatus.OK, app.work_logo(parse_qs(urlparse(self.path).query)))
                     return
                 if path == '/api/work/versions':
                     self.json_response(HTTPStatus.OK, app.work_versions(parse_qs(urlparse(self.path).query)))

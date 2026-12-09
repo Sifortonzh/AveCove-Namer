@@ -381,6 +381,16 @@ assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(NamerStudio.summariz
 assert.match(markup,/id="work-detail-episode"[^>]*aria-label="查询单集"[^>]*>🎬<\/button>/);
 assert.match(markup,/work-detail-hero[\s\S]*work-detail-summary-title[\s\S]*work-detail-resources-title/);
 assert.match(markup,/id="work-parental-guide-title">家长指南/);
+const detailHeading=vm.runInContext(`const logoHeadingTest=document.createElement('h2');paintWorkDetailTitle(logoHeadingTest,'石油天王','/landman.png');logoHeadingTest`,context);
+assert.equal(detailHeading.children[0].textContent,'石油天王');
+assert.equal(detailHeading.children[1].hidden,true);
+detailHeading.children[1].onload();
+assert.equal(detailHeading.children[1].hidden,false);
+assert.equal(detailHeading.children[0].className,'sr-only');
+detailHeading.children[1].remove=()=>detailHeading.removeChild(detailHeading.children[1]);
+detailHeading.children[1].onerror();
+assert.equal(detailHeading.children.length,1);
+assert.equal(detailHeading.children[0].className,'');
 const guide=vm.runInContext(`const parentGuideTest=document.createElement('section');paintParentalGuide(parentGuideTest,{kind:'tv',id:'71912'},true);parentGuideTest`,context);
 assert.deepEqual(guide.children[0].children.map(tile=>tile.children[1].textContent),
  ['严重（1,439 票）','严重（831 票）','中等（530 票）','轻微（631 票）','中等（449 票）']);

@@ -6,7 +6,7 @@
 
 [打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：1.1.12
+## 当前版本：1.1.13
 
 作品详情在 TMDb 提供有效 IMDb 编号时显示家长指南入口。《猎魔人》还显示用户提供的五类投票快照，不自动抓取实时票数。
 

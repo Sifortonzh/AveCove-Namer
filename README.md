@@ -6,7 +6,7 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.1.12
+## Current release: 1.1.13
 
 Work details link to the IMDb Parents Guide when TMDb provides a valid IMDb ID. The Witcher shows a user-provided vote snapshot; Namer does not scrape live votes.
 

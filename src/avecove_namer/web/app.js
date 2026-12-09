@@ -1001,6 +1001,17 @@ function paintParentalGuide(host,{kind,id,imdbId},loading=false){
   }
   host.append(source);
 }
+function paintWorkDetailTitle(heading,title,path) {
+  const label=document.createElement('span');label.textContent=title;
+  heading.replaceChildren(label);
+  const url=editionImage(path,'w500');
+  if(!url)return;
+  const logo=document.createElement('img');
+  logo.className='work-detail-title-logo';logo.alt='';logo.hidden=true;logo.decoding='async';
+  logo.onload=()=>{logo.hidden=false;label.className='sr-only';};
+  logo.onerror=()=>{logo.remove();label.className='';};
+  heading.append(logo);logo.src=url;
+}
 function openEditionDetail(input, opener) {
   const kind = input.kind === 'movie' ? 'movie' : 'tv';
   const id = String(input.id || '');
@@ -1016,7 +1027,9 @@ function openEditionDetail(input, opener) {
   $('#work-detail-feedback').textContent = '';
   detail.dataset.id = id;
   globalThis.AveCoveSubtitleGroups?.render($('#work-detail-subtitle-groups'),kind,id);
-  $('#work-detail-title').textContent = item.title;
+  const heading=$('#work-detail-title');
+  const knownLogo=input.logoPath || (kind==='tv' ? savedSeries.get(id)?.logoPath : '');
+  paintWorkDetailTitle(heading,item.title,knownLogo);
   const artwork = $('#work-detail-art');
   const setArtwork = (work) => {
     const backdrop = editionImage(work.backdropPath || work.backdrop_path || work.backdrop,'w780');
@@ -1033,7 +1046,7 @@ function openEditionDetail(input, opener) {
   setArtwork(item);
   const setMeta = (year, original) => {
     const meta=$('#work-detail-meta');
-    meta.textContent=[kind==='tv'?'剧集':'电影',year,original&&original!==$('#work-detail-title').textContent?original:''].filter(Boolean).join(' · ');
+    meta.textContent=[kind==='tv'?'剧集':'电影',year,original&&original!==item.title?original:''].filter(Boolean).join(' · ');
     appendTmdbRating(meta,item);
   };
   setMeta(item.year,item.originalTitle || item.original_title);
@@ -1063,7 +1076,13 @@ function openEditionDetail(input, opener) {
     if (revision !== editionDetailRevision || !detail.open) return;
     Object.assign(item, Object.fromEntries(Object.entries(work).filter(([,value]) => value != null && value !== '')));
     paintParentalGuide(parentalGuide,item);
-    $('#work-detail-title').textContent = work.title || item.title;
+    paintWorkDetailTitle(heading,item.title,knownLogo);
+    if(!knownLogo) {
+      const language=encodeURIComponent(work.artworkLanguage||'');
+      api(`/api/work/logo?kind=${kind}&id=${id}&language=${language}`).then(result=>{
+        if(revision===editionDetailRevision&&detail.open&&result.logoPath)paintWorkDetailTitle(heading,item.title,result.logoPath);
+      }).catch(()=>{});
+    }
     setArtwork(item);
     setMeta(work.year || item.year,work.originalTitle || item.originalTitle || item.original_title);
     if(kind==='tv'&&Array.isArray(work.networks))paintNetworkButtons(networks,item);
