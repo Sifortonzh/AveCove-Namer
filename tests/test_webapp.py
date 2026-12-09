@@ -51,6 +51,19 @@ class WebAppTests(unittest.TestCase):
                          [{'id':49,'name':'HBO','logoPath':'/hbo.png'}])
         self.assertNotIn('networks', app.work_detail({'kind':['movie'],'id':['42']}))
 
+    def test_work_detail_maps_only_valid_imdb_ids(self):
+        from unittest.mock import Mock
+        app = App.__new__(App)
+        client = Mock()
+        app.tmdb = lambda: client
+        client.details.return_value = {'external_ids':{'imdb_id':'tt5180504'}}
+        self.assertEqual(app.work_detail({'kind':['tv'],'id':['71912']})['imdbId'],'tt5180504')
+        client.details.assert_called_once_with(71912,'tv','zh-CN',include_external_ids=True)
+        client.details.return_value = {'imdb_id':'tt0133093'}
+        self.assertEqual(app.work_detail({'kind':['movie'],'id':['603']})['imdbId'],'tt0133093')
+        client.details.return_value = {'external_ids':{'imdb_id':'https://example.invalid/'}}
+        self.assertIsNone(app.work_detail({'kind':['tv'],'id':['71912']})['imdbId'])
+
     def test_shelf_poster_never_falls_back_to_localized_or_unlabelled(self):
         from unittest.mock import Mock
         app = App.__new__(App)

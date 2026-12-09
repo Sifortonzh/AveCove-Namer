@@ -289,12 +289,12 @@ class TMDBClient:
             "watch_url": f"https://www.youtube.com/watch?v={key}",
         }
 
-    def details(self, tmdb_id: int, kind: str, language: str) -> dict[str, object]:
+    def details(self, tmdb_id: int, kind: str, language: str, *, include_external_ids: bool = False) -> dict[str, object]:
         if kind not in {"tv", "movie"}:
             raise TMDBError("TMDB kind must be tv or movie")
         params = {"language": language}
         if kind == 'tv':
-            params['append_to_response'] = 'content_ratings'
+            params['append_to_response'] = 'content_ratings,external_ids' if include_external_ids else 'content_ratings'
         return self._get(f"/{kind}/{tmdb_id}", params)
 
     def collection(self, collection_id: int) -> dict[str, object]:

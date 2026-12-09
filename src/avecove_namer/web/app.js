@@ -972,11 +972,42 @@ function setDetailFavorite(item) {
   button.setAttribute('aria-pressed',String(selected));
   button.onclick = () => editionFavorite(item,button);
 }
+const parentalGuideSnapshots = new Map([
+  ['tv:71912',{imdbId:'tt5180504',levels:[['severe',1439],['severe',831],['moderate',530],['mild',631],['moderate',449]]}],
+]);
+const parentalGuideCategories=['性与裸露','暴力与血腥','粗俗语言','酒精、毒品与吸烟','恐怖与激烈场面'];
+const parentalGuideLevels={severe:'严重',moderate:'中等',mild:'轻微'};
+function paintParentalGuide(host,{kind,id,imdbId},loading=false){
+  const snapshot=parentalGuideSnapshots.get(kind+':'+id);
+  const ident=/^tt[0-9]{7,12}$/.test(imdbId||'')?imdbId:snapshot?.imdbId;
+  host.replaceChildren();
+  if(snapshot){
+    const tiles=document.createElement('dl');tiles.className='parental-guide-tiles';
+    snapshot.levels.forEach(([level,count],i)=>{
+      const tile=document.createElement('div');tile.className='parental-guide-tile parental-'+level;
+      const title=document.createElement('dt');title.textContent=parentalGuideCategories[i];
+      const grade=document.createElement('dd');grade.textContent=parentalGuideLevels[level]+'（'+count.toLocaleString('zh-CN')+' 票）';
+      tile.append(title,grade);tiles.append(tile);
+    });
+    host.append(tiles);
+  }
+  const source=document.createElement('p');source.className='meta parental-guide-source';
+  source.textContent=snapshot?'截图快照 · 全剧各类别投票，非实时数据。'
+    :ident?'站内暂无分类投票数据。':loading?'正在核对 IMDb 条目…':'暂无可核对的 IMDb 家长指南链接。';
+  if(ident){
+    const link=document.createElement('a');link.href='https://www.imdb.com/title/'+ident+'/parentalguide/';
+    link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看 IMDb 家长指南';
+    source.append(' ',link);
+  }
+  host.append(source);
+}
 function openEditionDetail(input, opener) {
   const kind = input.kind === 'movie' ? 'movie' : 'tv';
   const id = String(input.id || '');
   if (!/^[1-9]\d{0,8}$/.test(id)) return;
   const item = {...input,kind,id,title:input.title || input.originalTitle || input.original_title || '作品'};
+  const parentalGuide=$('#work-parental-guide');
+  paintParentalGuide(parentalGuide,item,true);
   editionDetailItem = item;
   const revision = ++editionDetailRevision;
   configureTrailer(item,revision);
@@ -1031,12 +1062,17 @@ function openEditionDetail(input, opener) {
   api(`/api/work/detail?kind=${kind}&id=${id}`).then(work => {
     if (revision !== editionDetailRevision || !detail.open) return;
     Object.assign(item, Object.fromEntries(Object.entries(work).filter(([,value]) => value != null && value !== '')));
+    paintParentalGuide(parentalGuide,item);
     $('#work-detail-title').textContent = work.title || item.title;
     setArtwork(item);
     setMeta(work.year || item.year,work.originalTitle || item.originalTitle || item.original_title);
     if(kind==='tv'&&Array.isArray(work.networks))paintNetworkButtons(networks,item);
     overview.textContent = work.overview || item.overview || '暂无简介';
-  }).catch(() => { if (revision === editionDetailRevision && detail.open) overview.textContent = item.overview || '简介暂不可用'; });
+  }).catch(() => {
+    if (revision !== editionDetailRevision || !detail.open) return;
+    overview.textContent = item.overview || '简介暂不可用';
+    paintParentalGuide(parentalGuide,item);
+  });
   api('/api/library/search',{query:id,kind,index_only:true}).then(result => {
     if (revision !== editionDetailRevision || !detail.open) return;
     if (result.matches?.length > 1) globalThis.NamerStudio?.configureVersions({api,kind,id,label:providerLabel,enabled:true});

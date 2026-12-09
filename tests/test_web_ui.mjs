@@ -380,6 +380,17 @@ assert.deepEqual(JSON.parse(vm.runInContext(`JSON.stringify(NamerStudio.summariz
 ]),'2026'))`,studio)),{shows:1,whole:1,seasons:1,months:[0,0,2,0,0,0,0,0,0,0,0,0],count:2,peaks:[3],picks:[{id:'1',title:'Example',date:'2026-03-01',season:null,stars:5}]});
 assert.match(markup,/id="work-detail-episode"[^>]*aria-label="查询单集"[^>]*>🎬<\/button>/);
 assert.match(markup,/work-detail-hero[\s\S]*work-detail-summary-title[\s\S]*work-detail-resources-title/);
+assert.match(markup,/id="work-parental-guide-title">家长指南/);
+const guide=vm.runInContext(`const parentGuideTest=document.createElement('section');paintParentalGuide(parentGuideTest,{kind:'tv',id:'71912'},true);parentGuideTest`,context);
+assert.deepEqual(guide.children[0].children.map(tile=>tile.children[1].textContent),
+ ['严重（1,439 票）','严重（831 票）','中等（530 票）','轻微（631 票）','中等（449 票）']);
+assert.match(guide.children[1].textContent,/截图快照/);
+assert.equal(guide.children[1].children.at(-1).href,'https://www.imdb.com/title/tt5180504/parentalguide/');
+vm.runInContext(`paintParentalGuide(parentGuideTest,{kind:'movie',id:'71912',imdbId:'tt0133093'})`,context);
+assert.equal(guide.children.length,1,'Opening another work clears the old snapshot');
+assert.equal(guide.children[0].children.at(-1).href,'https://www.imdb.com/title/tt0133093/parentalguide/');
+vm.runInContext(`paintParentalGuide(parentGuideTest,{kind:'tv',id:'42',imdbId:'https://example.invalid/'})`,context);
+assert.equal(guide.children[0].children,undefined,'Do not link invalid IDs');
 assert.doesNotMatch(markup,/resource-columns|resource-tabs|tool-sidebar|mobile-menu/);
 assert.equal((markup.match(/data-view="/g) || []).length,4);
 assert.match(markup,/id="namer-presets"[\s\S]*id="namer-selection"[\s\S]*id="namer-result"[\s\S]*id="namer-plan-queue"/);

@@ -1,6 +1,6 @@
 # Changelog / 更新记录
 
-## 1.1.0–1.1.11 — 2026-12-08
+## 1.1.0–1.1.12 — 2026-12-09
 
 - Add an arrival radar that verifies explicit completion notices using one fresh work-directory listing, separately from the scheduled LitePan feed.
 - Compare indexed versions by film or series ID using folder labels and bounded cached filename samples.
@@ -16,6 +16,7 @@
 - Preview and import CSV/XLSX into a custom collection, add only missing series to the watch shelf, and switch between system, light, and dark appearance.
 - Pin official or custom collections independently on each filtered view. Display transparent title and broadcaster logos, including compact broadcaster logos on collection series.
 - Show a work's current collections before selecting multiple custom destinations; add a collapsed list of unassigned series to the collection shelf.
+- Link verified IMDb Parents Guide entries from work details and display the user-provided five-category snapshot for The Witcher, clearly marked as non-live.
 
 ## 1.0.1–1.0.10 — 2026-12-04
 

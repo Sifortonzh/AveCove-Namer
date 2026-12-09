@@ -6,7 +6,9 @@ Find a film or series, keep it on your shelf, and review cloud renames before ap
 
 [Open Namer](https://namer.avecove.com/) · [简体中文](README.zh-CN.md) · [Release workflow](docs/releases.md) · [Changelog](CHANGELOG.md)
 
-## Current release: 1.1.11
+## Current release: 1.1.12
+
+Work details link to the IMDb Parents Guide when TMDb provides a valid IMDb ID. The Witcher shows a user-provided vote snapshot; Namer does not scrape live votes.
 
 Add a series to multiple custom collections at once after checking its current memberships. Expand Unassigned series at the bottom of Collections to find saved, unarchived series that are not in any collection.
 

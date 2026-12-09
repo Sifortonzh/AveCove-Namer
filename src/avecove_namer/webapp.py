@@ -585,11 +585,14 @@ class App:
         kind, ident = query.get('kind', [''])[0], query.get('id', [''])[0]
         if kind not in {'tv','movie'} or not re.fullmatch(r'[1-9][0-9]{0,8}', ident):
             raise ValueError('无效的 TMDb 作品编号')
-        work = self.tmdb().details(int(ident),kind,'zh-CN')
+        work = self.tmdb().details(int(ident),kind,'zh-CN',include_external_ids=True)
+        external_ids = work.get('external_ids')
+        imdb_id = work.get('imdb_id') or (external_ids.get('imdb_id') if isinstance(external_ids,dict) else None)
         name = 'name' if kind == 'tv' else 'title'
         return {'title':work.get(name), 'originalTitle':work.get('original_' + name),'posterPath':work.get('poster_path'),
                 'backdropPath':work.get('backdrop_path'),
                 'rating':work.get('vote_average'),
+                'imdbId':imdb_id if isinstance(imdb_id,str) and re.fullmatch(r'tt[0-9]{7,12}',imdb_id) else None,
                 **({'networks': series_networks(work)} if kind == 'tv' else {}),
                 'overview':work.get('overview'), 'year':str(work.get('first_air_date' if kind == 'tv' else 'release_date') or '')[:4]}
 
