@@ -2055,7 +2055,7 @@ async function applyNamerBatch(plans) {
     activeBatchPaths = plans.map(plan => plan.queue_item?.path || plan.root);
     activeBatchId = data.job_id;
     updateNamerQueue();
-    toast('批量改名已在后台严格串行启动');
+    toast('批量改名已启动 · 最多三盘并行，同盘串行');
     pollNamerBatchJob(data.job_id);
   } catch (error) { toast(error.message || String(error), true); button.disabled = false; }
 }
@@ -2065,7 +2065,8 @@ async function pollNamerBatchJob(jobId) {
   try {
     const job = await api(`/api/jobs/${jobId}`);
     target.className = 'result-space job-card';
-    target.innerHTML = `<span class="status ${escapeHtml(job.status)}">${job.status === 'running' ? '执行中' : (job.status === 'completed' ? '已完成' : '部分失败')}</span><h3>${job.status === 'running' ? `正在串行改名第 ${job.current_index || 1}/${job.total} 个目录` : `批量改名完成 ${job.completed || 0}/${job.total}`}</h3>${namerProgress(job)}${job.output ? `<pre>${escapeHtml(job.output)}</pre>` : '<p>服务器一次只处理一个目录，页面可以关闭。</p>'}`;
+    const active=Array.isArray(job.active_paths)?job.active_paths:[];
+    target.innerHTML = `<span class="status ${escapeHtml(job.status)}">${job.status === 'running' ? '执行中' : (job.status === 'completed' ? '已完成' : '部分失败')}</span><h3>${job.status === 'running' ? `正在处理 ${active.length} 个目录 · 已结束 ${(job.completed||0)+(job.failed||0)}/${job.total}` : `批量改名完成 ${job.completed || 0}/${job.total}`}</h3>${namerProgress(job)}${active.length ? `<ul>${active.map(path=>`<li>${escapeHtml(path)}</li>`).join('')}</ul>` : ''}${job.output ? `<pre>${escapeHtml(job.output)}</pre>` : '<p>最多三个网盘并行，同一网盘逐个处理；页面可以关闭。</p>'}`;
     if (job.status === 'running') setTimeout(() => pollNamerBatchJob(jobId), 2500);
     else {
       const failed = new Set(job.failedPaths || []);

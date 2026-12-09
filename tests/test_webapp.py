@@ -145,6 +145,70 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(safe_cloud_path("115/00剧/01美/Modern Family"), "/115/00剧/01美/Modern Family")
         self.assertEqual(safe_cloud_path("/GuangYa/00影/01外/Test"), "/GuangYa/00影/01外/Test")
 
+    def test_batch_parallelizes_three_drives_but_keeps_each_drive_in_order(self):
+        import threading
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from avecove_namer.models import RenameOperation, RenamePlan
+        app = App.__new__(App)
+        app.settings = SimpleNamespace(work_root=Path('/unused'))
+        app._jobs, app._jobs_lock = {'test': {'completed_operations': 0}}, threading.Lock()
+        app._notify_drivemby = Mock()
+        app._update_rename_index = Mock()
+        app.openlist = Mock()
+        gate, guard = threading.Barrier(3), threading.Lock()
+        active, overlap, starts = set(), [], []
+        plans = []
+        for i, drive in enumerate(['115', '115', 'Baidu', 'Quark', '123']):
+            root = f'/{drive}/00剧/Test{i}'
+            op = RenameOperation(root+'/a',root+'/b','rename_video','test',1)
+            plans.append((str(i),RenamePlan(1,'now','litepan',root,{'mode':'season_folders_only'},[op])))
+        def execute(plan, *args, on_progress, **kwargs):
+            drive = Path(plan.root).parts[1]
+            with guard:
+                if drive in active:
+                    overlap.append(drive)
+                active.add(drive)
+                starts.append((plan.root,len(active)))
+            try:
+                if plan.root.endswith(('Test0','Test2','Test3')):
+                    gate.wait(timeout=3)
+                if plan.root.endswith('Test2'):
+                    raise RuntimeError('simulated failure')
+                op=plan.operations[0]
+                on_progress(1,op)
+                return [op.to_dict()]
+            finally:
+                with guard:
+                    active.discard(drive)
+        with patch('avecove_namer.webapp.execute_plan', side_effect=execute):
+            app._run_batch_apply('test',plans)
+        self.assertFalse(overlap)
+        self.assertEqual(max(count for _, count in starts),3)
+        self.assertEqual([root.rsplit('/',1)[1] for root,_ in starts if root.startswith('/115/')],['Test0','Test1'])
+        job = app._jobs['test']
+        self.assertEqual((job['completed'],job['failed'],job['completed_operations']), (4,1,4))
+        self.assertEqual(job['failedPaths'],['/Baidu/00剧/Test2'])
+        self.assertEqual(job['active_paths'],[])
+
+    def test_batch_claim_conflict_does_not_strand_other_plans(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as root:
+            app=App.__new__(App)
+            app._jobs={}
+            app.settings=SimpleNamespace(work_root=Path(root))
+            for ident in ['first','second']:
+                (Path(root)/ident).mkdir()
+            claimed=Path(root)/'second'/'.apply-started'
+            claimed.touch()
+            with self.assertRaises(ValueError):
+                app._claim_rename_plans(['first','second'])
+            self.assertFalse((Path(root)/'first'/'.apply-started').exists())
+            self.assertTrue(claimed.exists())
+            app._jobs['active']={'status':'running','type':'namer_apply'}
+            with self.assertRaisesRegex(ValueError,'正在执行'):
+                app._claim_rename_plans(['first'])
+
     def test_safe_cloud_path_rejects_traversal_and_unknown_roots(self):
         with self.assertRaises(ValueError):
             safe_cloud_path("/115/../secrets")

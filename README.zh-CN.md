@@ -6,7 +6,9 @@
 
 [打开 Namer](https://namer.avecove.com/) · [English](README.md) · [发布与回滚](docs/releases.md) · [更新记录](CHANGELOG.md)
 
-## 当前版本：1.1.13
+## 当前版本：1.1.15
+
+批量改名一次最多并行处理三个 LitePan 网盘；同一网盘仍按队列顺序，一次处理一个目录。
 
 作品详情在 TMDb 提供有效 IMDb 编号时显示家长指南入口。《猎魔人》还显示用户提供的五类投票快照，不自动抓取实时票数。
 

@@ -2286,14 +2286,9 @@ class App:
             raise ValueError("计划仍有冲突，不能执行")
         if not plan.operations:
             return {"status": "compliant", "message": "已经符合命名规则，无需修改"}
-        claim = self.settings.work_root / plan_id / ".apply-started"
-        try:
-            descriptor = os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            os.close(descriptor)
-        except FileExistsError:
-            raise ValueError("这个计划已经提交执行") from None
         job_id = secrets.token_hex(8)
         with self._jobs_lock:
+            self._claim_rename_plans([plan_id])
             self._jobs[job_id] = {
                 "id": job_id,
                 "type": "namer_apply",
@@ -2306,6 +2301,25 @@ class App:
             }
         threading.Thread(target=self._run_apply, args=(job_id, plan_id, plan), daemon=True).start()
         return {"status": "running", "job_id": job_id}
+
+    def _claim_rename_plans(self, plan_ids: list[str]) -> None:
+        """Called under the jobs lock; never let separate submissions bypass the batch scheduler."""
+        if any(job.get("type") in {"namer_apply", "namer_batch_apply"} and job.get("status") == "running"
+               for job in self._jobs.values()):
+            raise ValueError("已有 Namer 改名任务正在执行")
+        claims = []
+        try:
+            for plan_id in plan_ids:
+                claim = self.settings.work_root / plan_id / ".apply-started"
+                descriptor = os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                claims.append(claim)
+                os.close(descriptor)
+        except OSError as exc:
+            for claim in claims:
+                claim.unlink(missing_ok=True)
+            if isinstance(exc, FileExistsError):
+                raise ValueError("有计划已经提交执行，请重新生成预览") from None
+            raise
 
     def apply_batch(self, payload: dict[str, Any]) -> dict[str, Any]:
         raw_ids = payload.get("plan_ids")
@@ -2329,45 +2343,45 @@ class App:
         expected = f"批量执行 {len(plans)} 个目录"
         if str(payload.get("confirmation") or "").strip() != expected:
             raise ValueError(f"请输入“{expected}”确认")
-        with self._jobs_lock:
-            if any(job.get("type") in {"namer_apply", "namer_batch_apply"} and job.get("status") == "running" for job in self._jobs.values()):
-                raise ValueError("已有 Namer 改名任务正在执行")
-        for plan_id, _ in plans:
-            if (self.settings.work_root / plan_id / ".apply-started").exists():
-                raise ValueError("队列中有计划已经执行过，请重新生成预览")
-        for plan_id, _ in plans:
-            claim = self.settings.work_root / plan_id / ".apply-started"
-            descriptor = os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            os.close(descriptor)
         job_id = secrets.token_hex(8)
         operation_count = sum(len(plan.operations) for _, plan in plans)
         with self._jobs_lock:
+            self._claim_rename_plans([plan_id for plan_id, _ in plans])
             self._jobs[job_id] = {
                 "id": job_id, "type": "namer_batch_apply", "status": "running",
                 "started_at": utc_now(), "total": len(plans), "completed": 0,
                 "failed": 0, "operations": operation_count, "current": plans[0][1].root,
-                "completed_operations": 0, "current_operation": None,
+                "completed_operations": 0, "current_operation": None, "active_paths": [],
             }
         threading.Thread(target=self._run_batch_apply, args=(job_id, plans), daemon=True).start()
         return {"status": "running", "job_id": job_id}
 
     def _run_batch_apply(self, job_id: str, plans: list[tuple[str, RenamePlan]]) -> None:
         completed = failed = 0
-        failed_paths: list[str] = []
-        summaries: list[str] = []
-        refresh_paths: list[str] = []
-        for index, (plan_id, plan) in enumerate(plans, 1):
+        active: dict[int, str] = {}
+        outcomes: dict[int, tuple[str, bool, list[str], str]] = {}
+        permitted = {prefix.strip('/') for prefix in ALLOWED_ROOTS}
+        providers = [PurePosixPath(plan.root).parts[1:2] for _, plan in plans]
+        parallel = all(getattr(plan, 'backend', None) == 'litepan' and provider and provider[0] in permitted
+                       for (_, plan), provider in zip(plans, providers))
+        groups: dict[str, list[tuple[int, str, RenamePlan]]] = {}
+        for index, ((plan_id, plan), provider) in enumerate(zip(plans, providers), 1):
+            groups.setdefault(provider[0] if parallel else 'serial', []).append((index, plan_id, plan))
+
+        def run_plan(index, plan_id, plan):
+            nonlocal completed, failed
             applied = []
+            refresh_paths = []
             with self._jobs_lock:
-                self._jobs[job_id].update({"current": plan.root, "current_index": index})
-                earlier_operations = self._jobs[job_id]["completed_operations"]
+                active[index] = plan.root
+                self._jobs[job_id].update({"current": plan.root, "current_index": index,
+                                           "active_paths": list(active.values())})
             def report_progress(count: int, operation: RenameOperation) -> None:
+                delta = max(0, count - len(applied))
                 applied.append({"kind": operation.kind, "source": operation.source, "target": operation.target})
                 with self._jobs_lock:
-                    self._jobs[job_id].update({
-                        "completed_operations": earlier_operations + count,
-                        "current_operation": operation.target,
-                    })
+                    self._jobs[job_id]["completed_operations"] += delta
+                    self._jobs[job_id]["current_operation"] = operation.target
             try:
                 rows = execute_plan(
                     plan, self.openlist(),
@@ -2390,16 +2404,31 @@ class App:
                         self._remember_namer_completion(final_path, fingerprint(final_entries))
                     except (BackendError, OSError):
                         pass
-                completed += 1
-                summaries.append(f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}")
+                success = True
+                summary = f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}"
             except Exception as exc:
                 self._update_rename_index(plan, applied, partial=True)
-                failed_paths.append(plan.root)
-                failed += 1
-                finished_count = self._jobs[job_id]['completed_operations'] - earlier_operations
-                summaries.append(f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {finished_count}/{len(plan.operations)} 项 · {exc}")
+                success = False
+                summary = f"[{index}/{len(plans)}] 失败：{plan.root} · 已完成 {len(applied)}/{len(plan.operations)} 项 · {exc}"
             with self._jobs_lock:
-                self._jobs[job_id].update({"completed": completed, "failed": failed, "current_operation": None, "output": "\n".join(summaries[-30:])})
+                completed += int(success)
+                failed += int(not success)
+                outcomes[index] = (plan.root, success, refresh_paths, summary)
+                del active[index]
+                self._jobs[job_id].update({"completed": completed, "failed": failed,
+                    "active_paths": list(active.values()), "current": next(iter(active.values()), None),
+                    "output": "\n".join(value[3] for _, value in sorted(outcomes.items()))})
+
+        def run_drive(group):
+            for item in group:
+                run_plan(*item)
+
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            list(executor.map(run_drive, groups.values()))
+        ordered = [value for _, value in sorted(outcomes.items())]
+        failed_paths = [root for root, success, _, _ in ordered if not success]
+        refresh_paths = [path for _, success, paths, _ in ordered if success for path in paths]
+        summaries = [summary for _, _, _, summary in ordered]
         self._notify_drivemby(refresh_paths)
         refresh_job = None
         finished_at = utc_now()
@@ -2408,7 +2437,7 @@ class App:
             total = sum(len(plan.operations) for _, plan in plans)
             summaries.insert(0, f"目录：成功 {completed} 个，失败 {failed} 个\n操作：已完成 {done}/{total} 项\n完成时间：{namer_completion_time(finished_at)}")
             self._jobs[job_id].update({
-                "status": "completed" if failed == 0 else "failed", "current": None,
+                "status": "completed" if failed == 0 else "failed", "current": None, "current_operation": None,
                 "refresh_paths": refresh_paths, "finished_at": finished_at,
                 "failedPaths": failed_paths,
                 "refresh_job": refresh_job, "output": "\n".join(summaries),
