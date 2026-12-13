@@ -20,7 +20,7 @@ My Library separates TV, movies, and collections, with scoped filters and suppor
 
 Season and full-series progress use separate gradient tile grids: vertical on the right for the season, horizontal at the bottom for the full series. Collection cards and details count members marked fully watched.
 
-Arrival Radar verifies completed transfer notices, Version Comparison explains existing labels, and Watch Recap exports a private aggregate-only PNG from local watch history.
+Arrival Radar verifies completed transfer notices and opens an individual rename preview without executing it. TMDb search results offer inline trailers and compact actions. Version Comparison explains existing labels, and Watch Recap exports a private aggregate-only PNG from local watch history.
 
 The app footer links to the full changelog and uses [the Chinese release notes](src/avecove_namer/web/releases.json). Group small releases under a shared range using `fromVersion` and `version`; give major updates a separate entry.
 

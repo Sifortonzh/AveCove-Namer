@@ -149,7 +149,7 @@
           badge.title='完成时间：'+dateFormat.format(new Date(row.completedAt*1000));
           actions.append(badge);
         } else if(!row.direct||row.verification==='verified'){
-          actions.append(namedButton('加入预览队列',()=>queue(row)));
+          actions.append(namedButton('一键预览改名',()=>queue(row)));
         } else if([undefined,'unavailable','empty'].includes(row.verification)){
           actions.append(namedButton('重试核验',async()=>{try{
             await api('/api/namer/arrivals/retry',{id:row.id,signature:row.signature});await load();

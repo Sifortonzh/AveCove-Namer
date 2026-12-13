@@ -46,6 +46,8 @@ const context = vm.createContext({
     calls.push({url, options});
     if (url.includes('/api/library/directories?')) return {ok:true, json:async () => directoryResponse(decodeURIComponent(url.split('path=')[1]))};
     if (url.endsWith('/api/watch/trailer')) return {ok:true,json:async()=>({trailer:{key:'8ZyWgArKXEA',site:'YouTube'}})};
+    if (url.endsWith('/api/namer/identify')) return {ok:true,json:async()=>({tmdb_id:1399,kind:'tv'})};
+    if (url.endsWith('/api/namer/plan')) return {ok:true,json:async()=>({operations:[],conflicts:[]})};
     const data = url.endsWith('/api/tmdb/summary') ? summaryData : url.endsWith('/api/tmdb/episode') ? await episodeResponse(JSON.parse(options.body).code) : url.endsWith('/api/tmdb/artwork') ? await artworkResponse() : url.endsWith('/api/tmdb/shelf') && options?.body ? {items:[]} : {status:'ok'};
     return {ok:true, json:async () => data};
   },
@@ -65,6 +67,16 @@ await element('#work-detail-trailer').onclick();
 assert.match(element('#work-trailer-panel').children[0].src,/youtube-nocookie\.com\/embed\/8ZyWgArKXEA/);
 element('#work-detail').close();
 assert.equal(element('#work-trailer-panel').children.length,0);
+const movieTrailer = vm.runInContext("const movieTrailerTest=miniAction('▶',null), movieTrailerPanelTest=document.createElement('div');bindTrailer(movieTrailerTest,movieTrailerPanelTest,{id:24,kind:'movie',title:'Example'},()=>true);movieTrailerTest",context);
+await movieTrailer.onclick();
+assert.equal(JSON.parse(calls.at(-1).options.body).kind,'movie');
+await movieTrailer.onclick();
+assert.equal(vm.runInContext('movieTrailerPanelTest.hidden',context),true);
+const radarStart=calls.length;
+await vm.runInContext("addNamerItems([{path:'/123/00剧/示例B',name:'B',kind:'tv'}]);enqueueFromHome({path:'/115/00剧/示例A',name:'A',kind:'tv'},true)",context);
+assert.equal(vm.runInContext('namerQueue.size',context),2);
+assert.deepEqual(calls.slice(radarStart).filter(call=>/\/api\/namer\//.test(call.url)&&call.options?.body).map(call=>[call.url.split('/').at(-1),JSON.parse(call.options.body).path]),[['identify','/115/00剧/示例A'],['plan','/115/00剧/示例A']]);
+vm.runInContext("namerQueue.clear();updateNamerQueue()",context);
 assert.equal(vm.runInContext('presetCategories.map(category=>category.label).join(",")',context),'剧集,电影,综艺,动漫');
 const presetStart = calls.length;
 const anime = vm.runInContext('createPresetGroup(mediaPathGroups[1],presetCategories[3])',context);

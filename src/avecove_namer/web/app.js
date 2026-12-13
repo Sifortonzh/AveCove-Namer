@@ -126,11 +126,12 @@ function paintShelfStatus(button, action, enabled, title = '') {
   button.setAttribute('aria-label', `${enabled ? (action==='watched'?'编辑':'取消') : '标记'}${status.label}${title ? '：' + title : ''}`);
   button.title = action==='watched'?'记录完看日期与个人评分':`${status.icon} ${status.label}${enabled ? ' · 已选中，点击取消' : ' · 未选中，点击标记'}`;
 }
-function shelfActions(id, title) {
+function shelfActions(id, title, compact = false) {
   const actions = document.createElement('span'); actions.className = 'actions shelf-actions';
   for (const action of Object.keys(shelfStatusTypes)) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-button';
     button.dataset.shelfId = String(id); button.dataset.shelfAction = action;
+    if (compact) button.dataset.compact = 'true';
     const saved = savedSeries.get(String(id));
     paintShelfStatus(button, action, shelfStateSelected(saved,action), title);
     button.addEventListener('click', async () => {
@@ -468,7 +469,7 @@ function shelfTitleMatches(item, query) {
 }
 function paintSavedControls() {
   $$('[data-shelf-id]').forEach(button => { const item = savedSeries.get(button.dataset.shelfId), action = button.dataset.shelfAction; paintShelfStatus(button,action,shelfStateSelected(item,action),item?.originalTitle || item?.title || ''); });
-  $$('[data-movie-save]').forEach(button => { const yes=!!movieFavorites.get(button.dataset.movieSave)?.favorite;button.textContent=yes?'★ 已收藏':'☆ 收藏';button.setAttribute('aria-pressed',String(yes)); });
+  $$('[data-movie-save]').forEach(button => { const yes=!!movieFavorites.get(button.dataset.movieSave)?.favorite;button.textContent=button.dataset.compact==='true'?(yes?'★':'☆'):(yes?'★ 已收藏':'☆ 收藏');button.setAttribute('aria-pressed',String(yes));button.title=yes?'取消收藏':'收藏';button.setAttribute('aria-label',button.title); });
 }
 function scheduleShelfRefresh() { clearTimeout(shelfRefreshTimer); shelfRefreshTimer = setTimeout(loadShelf, 1500); }
 let progressEditingId = null;
@@ -593,11 +594,13 @@ function presetMarkup() {
 $('#namer-presets').innerHTML = presetMarkup();
 
 let home;
+let closeSearchTrailer;
 function switchView(name) {
   const history = name === 'detective';
   if (history) name = 'tmdb';
   if (name === 'emby') name = 'namer';
   if (!Object.hasOwn(titles, name)) name = 'home';
+  if (name !== 'tmdb') {closeSearchTrailer?.();closeSearchTrailer=undefined;}
   $$('.nav-item').forEach(item => {
     const active = item.dataset.view === name;
     item.classList.toggle('active', active);
@@ -650,13 +653,20 @@ let editionDetailRevision = 0, editionDetailOpener, editionDetailItem, editionDe
 const detail = $('#work-detail');
 function configureTrailer(item,revision){
   const play=$('#work-detail-trailer'), panel=$('#work-trailer-panel');
-  panel.replaceChildren();panel.hidden=true;
-  play.hidden=item.kind!=='tv';play.disabled=false;
+  play.hidden=item.kind!=='tv';
+  bindTrailer(play,panel,item,()=>revision===editionDetailRevision&&detail.open);
+}
+function bindTrailer(play,panel,item,isCurrent,onOpen){
+  let request=0;
+  const close=()=>{request++;panel.replaceChildren();panel.hidden=true;play.disabled=false;play.setAttribute('aria-expanded','false');};
+  close();
   play.onclick=async()=>{
     if(play.disabled)return;
-    if(!panel.hidden){panel.replaceChildren();panel.hidden=true;play.setAttribute('aria-expanded','false');return;}
+    if(!panel.hidden){close();return;}
+    onOpen?.(close);
+    const pending=++request;
     panel.hidden=false;play.setAttribute('aria-expanded','true');play.disabled=true;panel.textContent='正在读取预告片…';
-    const stillCurrent=()=>revision===editionDetailRevision&&detail.open;
+    const stillCurrent=()=>pending===request&&isCurrent();
     try{
       const data=await api('/api/watch/trailer',{tmdb_id:item.id,kind:item.kind});
       if(!stillCurrent())return;
@@ -674,7 +684,6 @@ function configureTrailer(item,revision){
     }catch(error){if(stillCurrent())panel.textContent='预告片暂时无法读取，收起后可重试。';}
     finally{if(stillCurrent())play.disabled=false;}
   };
-  play.setAttribute('aria-expanded','false');
 }
 function miniAction(text, run) {
   const button = document.createElement('button');
@@ -1267,6 +1276,7 @@ async function loadSeriesSummary(id, host) {
 }
 
 function renderSearch(results, kind) {
+  closeSearchTrailer?.();closeSearchTrailer=undefined;
   hideArtwork();
   const target = $('#tmdb-result');
   if (!results.length) {
@@ -1282,13 +1292,29 @@ function renderSearch(results, kind) {
   </article>`).join('');
   target.querySelectorAll('.search-item').forEach((card, index) => {
     const work = results[index];
+    const actions=card.querySelector('.actions');
+    actions.classList.add('search-toolbar');
+    [['.copy-title-button','源名'],['.copy-folder-button','源目录'],['.copy-id-button','TMDb'],['.source-button','🖼']].forEach(([selector,short])=>{
+      const button=actions.querySelector(selector);if(!button)return;
+      button.title=button.textContent;button.setAttribute('aria-label',button.title);button.textContent=short;
+    });
+    const player=miniAction('▶',null), trailerPanel=document.createElement('div');
+    player.title='看预告';player.setAttribute('aria-label',player.title);
+    trailerPanel.className='work-trailer-panel search-trailer-panel';
+    trailerPanel.id='search-trailer-'+index;trailerPanel.setAttribute('aria-live','polite');
+    player.setAttribute('aria-controls',trailerPanel.id);
+    bindTrailer(player,trailerPanel,{...work,kind:work.kind || kind},()=>card.isConnected&&document.documentElement.dataset.view==='tmdb',close=>{
+      closeSearchTrailer?.();closeSearchTrailer=close;
+    });
+    actions.append(player);card.append(trailerPanel);
     const opener = card.querySelector('.search-detail');
     opener.onclick = () => openEditionDetail({...work,kind:work.kind || kind}, opener);
     card.querySelector('.actions').append(collectionPickButton({...work,kind:work.kind || kind}));
     const poster = card.querySelector('.search-cover img');
     if (poster) poster.onerror = () => poster.remove();
     if ((work.kind || kind) === 'movie') {
-      const save = miniAction('☆ 收藏',() => editionFavorite({...work,kind:'movie'},save));
+      const save = miniAction('☆',() => editionFavorite({...work,kind:'movie'},save));
+      save.dataset.compact='true';
       save.dataset.movieSave = String(work.id); card.querySelector('.actions').append(save);
       paintSavedControls();
     }
@@ -1302,11 +1328,11 @@ function renderSearch(results, kind) {
   });
   $$('.source-button').forEach(button => button.addEventListener('click', () => loadSource(button.dataset.id)));
   target.querySelectorAll('.search-item').forEach((card, index) => {
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-button copy-brief-button'; button.textContent = '复制简略文件名';
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-button copy-brief-button'; button.textContent = '简名'; button.title = '复制简略文件名'; button.setAttribute('aria-label',button.title);
     button.onclick = async () => { await navigator.clipboard.writeText(briefFilename(results[index])); toast('简略文件名已复制'); };
     card.querySelector('.actions').append(button);
   });
-  target.querySelectorAll('.search-item').forEach((card, index) => { const item = results[index]; if ((item.kind || kind) === 'tv') card.querySelector('.actions').append(shelfActions(item.id, item.original_title || item.title)); });
+  target.querySelectorAll('.search-item').forEach((card, index) => { const item = results[index]; if ((item.kind || kind) === 'tv') card.querySelector('.actions').append(shelfActions(item.id, item.original_title || item.title,true)); });
   const searchCards=[...target.querySelectorAll('.search-item')];searchCards.forEach((card,index)=>card.dataset.pinIdentity=`${results[index].kind||kind}:${results[index].id}`);
   pinCards(searchCards,'tmdb-search',card=>card.dataset.pinIdentity);
   $$('.episode-button').forEach(button => button.addEventListener('click', () => openEpisodeDialog(button.dataset.id, button.dataset.title)));
@@ -1990,12 +2016,12 @@ $('#namer-queue-count').addEventListener('click', () => {
 $('#namer-selection').addEventListener('toggle', () => $('#namer-queue-count').setAttribute('aria-expanded',String($('#namer-selection').open)));
 $('#namer-clear-queue').addEventListener('click', () => { namerQueue.clear(); updateNamerQueue(); });
 
-async function planNamerQueue() {
-  if (activeBatchId || batchPreviewBuilding || !namerQueue.size) return;
+async function planNamerQueue(scope) {
+  const items = Array.isArray(scope) ? scope.map(path=>namerQueue.get(path)).filter(Boolean) : [...namerQueue.values()];
+  if (activeBatchId || batchPreviewBuilding || !items.length) return;
   batchPreviewBuilding = true;
   const button = $('#namer-plan-queue');
   const target = $('#namer-result');
-  const items = [...namerQueue.values()];
   const sourceParent = $('#namer-source-parent').checked;
   namerBatchPlans = [];
   button.disabled = true;
@@ -2042,7 +2068,7 @@ async function planNamerQueue() {
   });
   batchPreviewBuilding = false;
   updateNamerQueue();
-  if (namerBatchPlans.some(plan => plan.error)) target.append(miniAction('重试预览',planNamerQueue));
+  if (namerBatchPlans.some(plan => plan.error)) target.append(miniAction('重试预览',()=>planNamerQueue(scope)));
   target.scrollIntoView?.({block:'start'});
 }
 
@@ -2141,14 +2167,19 @@ $('#theme-choice').addEventListener('change',()=>{
 globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',applyScene);
 setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
-function enqueueFromHome(item) {
+function enqueueFromHome(item, preview = false) {
+  if (preview && (activeBatchId || batchPreviewBuilding)) { toast('请等当前批次结束，再生成预览',true); return; }
   addNamerItems([item]);
   if (!namerQueue.has(item.path)) return;
   switchView('namer');
   globalThis.scrollTo?.(0, 0);
+  if (preview) {
+    $('#namer-result').scrollIntoView?.({block:'start'});
+    return planNamerQueue([item.path]);
+  }
   toast('已加入改名队列');
 }
-globalThis.NamerStudio?.initRadar({api,queue:enqueueFromHome,label:providerLabel,notice:toast});
+globalThis.NamerStudio?.initRadar({api,queue:item=>enqueueFromHome(item,true),label:providerLabel,notice:toast});
 globalThis.NamerStudio?.initRecap(() => savedSeries.values());
 home = globalThis.createNamerHome?.({
   api,
