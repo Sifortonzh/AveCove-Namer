@@ -1,6 +1,8 @@
 # Changelog / 更新记录
 
-## 1.1.0–1.1.17 — 2026-12-13
+## 1.1.0–1.1.18 — 2026-12-13
+
+- Preview and confirm additional rename batches during execution. The server starts confirmed batches in order; pending jobs do not require an open browser.
 
 - Select multiple Arrival Radar entries and preview them together without executing or including unrelated queued items. Show the TMDb season total per series in rename completion summaries. Play trailers directly from TV and film search results.
 

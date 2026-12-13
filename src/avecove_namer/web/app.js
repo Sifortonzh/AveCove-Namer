@@ -500,21 +500,20 @@ async function loadShelf() {
 }
 const namerQueue = new Map();
 let namerBatchPlans = [];
-let activeBatchPaths = [];
-let activeBatchId = '';
+const activeBatches = new Map();
+const jobCards = new Map();
+const submittedPaths = () => new Set([...activeBatches.values()].flat());
 let batchPreviewBuilding = false;
 try {
   const data = JSON.parse(globalThis.sessionStorage?.getItem('namer-resource-queue-v1') || '{}');
-  for (const row of (Array.isArray(data.selection) ? data.selection : []).slice(0,30)) {
+  for (const row of (Array.isArray(data.selection) ? data.selection : []).slice(0,330)) {
     if (typeof row?.path === 'string' && /^\/(115|123|Baidu|GuangYa)\/[^/]+\/.+/.test(row.path) && ['tv','movie','collection'].includes(row.kind)) namerQueue.set(row.path,row);
   }
-  if (/^[0-9a-f]{16}$/.test(data.activeBatchId || '')) {
-    activeBatchId = data.activeBatchId;
-    activeBatchPaths = Array.isArray(data.activeBatchPaths) ? data.activeBatchPaths.slice(0,30) : [];
-  }
+  const savedBatches = Array.isArray(data.activeBatches) ? data.activeBatches.slice(0,10) : [[data.activeBatchId,data.activeBatchPaths]];
+  for (const pair of savedBatches) if(Array.isArray(pair)&&/^[0-9a-f]{16}$/.test(pair[0]||'')&&Array.isArray(pair[1])) activeBatches.set(pair[0],pair[1].slice(0,30));
 } catch {}
 function persistQueue() {
-  try { globalThis.sessionStorage?.setItem('namer-resource-queue-v1',JSON.stringify({selection:[...namerQueue.values()],activeBatchPaths,activeBatchId})); } catch {}
+  try { globalThis.sessionStorage?.setItem('namer-resource-queue-v1',JSON.stringify({selection:[...namerQueue.values()],activeBatches:[...activeBatches]})); } catch {}
 }
 const basePath = location.pathname.startsWith('/media-tools') ? '/media-tools' : '';
 const mediaPathGroups = [
@@ -1856,19 +1855,20 @@ async function applyPlan(planId, count) {
   button.textContent = '正在执行';
   try {
     const data = await api('/api/namer/apply', {plan_id: planId, confirmation: $('#apply-confirm').value});
-    toast('改名任务已开始');
+    toast(data.status==='queued'?'已确认排队，上一批结束后自动执行':'改名任务已开始');
     pollNamerJob(data.job_id);
   } catch (error) { toast(error.message, true); button.disabled = false; button.textContent = '确认执行'; }
 }
 
 async function pollNamerJob(jobId) {
-  const target = $('#namer-result');
+  const target = namerJobCard(jobId);
   try {
     const job = await api(`/api/jobs/${jobId}`);
     const progress = namerProgress(job);
     target.className = 'result-space job-card';
     target.innerHTML = `<span class="status ${escapeHtml(job.status)}">${job.status === 'running' ? '执行中' : (job.status === 'completed' ? '已完成' : '失败')}</span><h3>${job.status === 'running' ? '正在执行改名' : (job.status === 'completed' ? '改名已完成' : '改名任务失败')}</h3><p>${escapeHtml(job.path)}</p>${progress}${job.output ? `<pre>${escapeHtml(job.output)}</pre>` : '<p>操作正在服务器后台安全执行，并逐项写入回滚记录。</p>'}`;
-    if (job.status === 'running') setTimeout(() => pollNamerJob(jobId), 2500);
+    if (job.status === 'queued') {target.innerHTML='<span class="status planned">已确认 · 排队中</span><p>上一批结束后自动执行。</p>';setTimeout(() => pollNamerJob(jobId),2500);}
+    else if (job.status === 'running') setTimeout(() => pollNamerJob(jobId), 2500);
     else if (job.status === 'completed') {
       toast('改名已完成');
     } else toast('改名任务失败，请查看错误信息', true);
@@ -1962,7 +1962,8 @@ function beginNamerForPath(path, kind) {
 
 function updateNamerQueue() {
   persistQueue();
-  const count = namerQueue.size;
+  const busyPaths = submittedPaths();
+  const count = [...namerQueue.keys()].filter(path=>!busyPaths.has(path)).length;
   $('#namer-queue-count').textContent = `已选 ${count} 项`;
   $('#namer-selection-heading').textContent = `本次处理 · ${count}`;
   const selectedRows = [...namerQueue.values()];
@@ -1978,7 +1979,7 @@ function updateNamerQueue() {
     badge.hidden = !selection;
     badge.textContent = `已选 ${selection}`;
   });
-  $('#namer-plan-queue').disabled = !count || !!activeBatchId || batchPreviewBuilding;
+  $('#namer-plan-queue').disabled = !count || batchPreviewBuilding;
   $('#namer-clear-queue').disabled = !count;
   $$('.preset-work-check').forEach(check => {
     check.checked = namerQueue.has(check.dataset.path);
@@ -1986,7 +1987,7 @@ function updateNamerQueue() {
   });
   const selected = $('#namer-selected');
   selected.replaceChildren();
-  if (!count) selected.append('尚未选择作品');
+  if (!selectedRows.length) selected.append('尚未选择作品');
   for (const item of selectedRows) {
     const row = document.createElement('article'); row.className = 'selected-work';
     const info = document.createElement('div');
@@ -1994,14 +1995,16 @@ function updateNamerQueue() {
     const meta = document.createElement('small'); meta.textContent = providerLabel(driveOf(item));
     if (nameCounts.get(driveOf(item) + ':' + item.name) > 1) meta.textContent += ' · ' + item.path.split('/').slice(2,-1).join('/');
     info.append(title,meta);
-    const remove = miniAction('移除', () => { namerQueue.delete(item.path); updateNamerQueue(); });
+    const remove = miniAction(busyPaths.has(item.path)?'已提交':'移除', () => { namerQueue.delete(item.path); updateNamerQueue(); });
+    remove.disabled = busyPaths.has(item.path);
     remove.setAttribute('aria-label',`移除 ${item.name}（${meta.textContent}）`);
     row.append(info,remove); selected.append(row);
   }
 }
 
 function addNamerItems(items) {
-  const paths = new Set([...namerQueue.keys(), ...items.map(item => item.path)]);
+  const busyPaths=submittedPaths();
+  const paths = new Set([...namerQueue.keys(), ...items.map(item => item.path)].filter(path=>!busyPaths.has(path)));
   if (paths.size > 30) { toast('每批最多 30 个目录，请分批勾选；当前选择已保留', true); updateNamerQueue(); return false; }
   items.forEach(item => namerQueue.set(item.path, item));
   updateNamerQueue();
@@ -2015,11 +2018,12 @@ $('#namer-queue-count').addEventListener('click', () => {
   $('#namer-selection-heading').focus({preventScroll:true});
 });
 $('#namer-selection').addEventListener('toggle', () => $('#namer-queue-count').setAttribute('aria-expanded',String($('#namer-selection').open)));
-$('#namer-clear-queue').addEventListener('click', () => { namerQueue.clear(); updateNamerQueue(); });
+$('#namer-clear-queue').addEventListener('click', () => { const busyPaths=submittedPaths();for(const path of namerQueue.keys())if(!busyPaths.has(path))namerQueue.delete(path);updateNamerQueue(); });
 
 async function planNamerQueue(scope) {
-  const items = Array.isArray(scope) ? scope.map(path=>namerQueue.get(path)).filter(Boolean) : [...namerQueue.values()];
-  if (activeBatchId || batchPreviewBuilding || !items.length) return;
+  const busyPaths=submittedPaths();
+  const items = (Array.isArray(scope) ? scope.map(path=>namerQueue.get(path)).filter(Boolean) : [...namerQueue.values()]).filter(item=>!busyPaths.has(item.path));
+  if (batchPreviewBuilding || !items.length) return;
   batchPreviewBuilding = true;
   const button = $('#namer-plan-queue');
   const target = $('#namer-result');
@@ -2044,6 +2048,7 @@ async function planNamerQueue(scope) {
   target.className = 'result-space result-card';
   target.innerHTML = `<div class="result-toolbar"><div><strong>${executable.length} 个目录可以批量执行</strong><div class="meta">共 ${operationCount} 项改名 · ${failed} 个无需处理或需单独审核</div></div><span class="status ${executable.length ? 'planned' : 'compliant'}">${executable.length ? '等待确认' : '无需执行'}</span></div><div class="compact-task-list">${namerBatchPlans.map(plan => `<article class="compact-task-row"><div><strong>${escapeHtml(plan.queue_item.name)}</strong><small>${plan.error ? escapeHtml(plan.error) : (plan.conflicts.length ? `${plan.conflicts.length} 个冲突` : `${plan.operations.length} 项改名`)}</small></div><span class="status ${plan.error || plan.conflicts.length ? 'failed' : (plan.operations.length ? 'planned' : 'compliant')}">${plan.error || plan.conflicts.length ? '待审核' : (plan.operations.length ? '可执行' : '已规范')}</span></article>`).join('')}</div>${executable.length ? `<div class="apply-panel"><label><span>批量执行确认</span><div class="confirm-row"><input id="batch-apply-confirm" autocomplete="off" placeholder="批量执行 ${executable.length} 个目录"><button class="secondary" id="batch-fill-confirm" type="button">一键填入</button></div></label><button class="primary danger" id="batch-apply-plan" type="button">确认批量执行</button></div>` : ''}`;
   if (executable.length) {
+    if(activeBatches.size)$('#batch-apply-plan').textContent='确认并排队';
     $('#batch-fill-confirm').addEventListener('click', () => { $('#batch-apply-confirm').value = `批量执行 ${executable.length} 个目录`; });
     $('#batch-apply-plan').addEventListener('click', () => applyNamerBatch(executable));
   }
@@ -2076,34 +2081,45 @@ async function planNamerQueue(scope) {
 async function applyNamerBatch(plans) {
   const button = $('#batch-apply-plan');
   if (button.disabled) return;
+  if(plans.some(plan=>!namerQueue.has(plan.queue_item?.path || plan.root))){toast('选择已变更，请重新生成预览',true);return;}
   button.disabled = true;
   try {
     const data = await api('/api/namer/batch/apply', {plan_ids:plans.map(plan => plan.plan_id), confirmation:$('#batch-apply-confirm').value});
-    activeBatchPaths = plans.map(plan => plan.queue_item?.path || plan.root);
-    activeBatchId = data.job_id;
+    activeBatches.set(data.job_id,plans.map(plan => plan.queue_item?.path || plan.root));
     updateNamerQueue();
-    toast('批量改名已启动 · 最多三盘并行，同盘串行');
+    toast(data.status==='queued'?'已确认排队，上一批结束后自动执行':'批量改名已启动');
     pollNamerBatchJob(data.job_id);
   } catch (error) { toast(error.message || String(error), true); button.disabled = false; }
 }
 
 async function pollNamerBatchJob(jobId) {
-  const target = $('#namer-result');
+  const target = namerJobCard(jobId);
   try {
     const job = await api(`/api/jobs/${jobId}`);
     target.className = 'result-space job-card';
     const active=Array.isArray(job.active_paths)?job.active_paths:[];
     target.innerHTML = `<span class="status ${escapeHtml(job.status)}">${job.status === 'running' ? '执行中' : (job.status === 'completed' ? '已完成' : '部分失败')}</span><h3>${job.status === 'running' ? `正在处理 ${active.length} 个目录 · 已结束 ${(job.completed||0)+(job.failed||0)}/${job.total}` : `批量改名完成 ${job.completed || 0}/${job.total}`}</h3>${namerProgress(job)}${active.length ? `<ul>${active.map(path=>`<li>${escapeHtml(path)}</li>`).join('')}</ul>` : ''}${job.output ? `<pre>${escapeHtml(job.output)}</pre>` : '<p>最多三个网盘并行，同一网盘逐个处理；页面可以关闭。</p>'}`;
-    if (job.status === 'running') setTimeout(() => pollNamerBatchJob(jobId), 2500);
+    if (job.status === 'queued') {
+      target.innerHTML='<span class="status planned">已确认 · 排队中</span><p>上一批结束后自动执行。</p>';
+      setTimeout(() => pollNamerBatchJob(jobId),2500);
+    } else if (job.status === 'running') setTimeout(() => pollNamerBatchJob(jobId), 2500);
     else {
       const failed = new Set(job.failedPaths || []);
-      activeBatchPaths.filter(path => job.status === 'completed' || (job.failedPaths && !failed.has(path))).forEach(path => namerQueue.delete(path));
-      activeBatchId = ''; activeBatchPaths = [];
+      (activeBatches.get(jobId)||[]).filter(path => job.status === 'completed' || (job.failedPaths && !failed.has(path))).forEach(path => namerQueue.delete(path));
+      activeBatches.delete(jobId);
       updateNamerQueue();
       if (failed.size && namerQueue.size) target.append(miniAction('重新生成预览',planNamerQueue));
       toast(job.status === 'completed' ? '批量改名完成' : '部分目录失败，请查看任务记录', job.status !== 'completed');
     }
   } catch (error) { fail(target, error); target.append(miniAction('重取任务进度',() => pollNamerBatchJob(jobId))); }
+}
+
+function namerJobCard(id) {
+  if (!jobCards.has(id)) {
+    const card=document.createElement('article');card.className='result-space job-card';
+    jobCards.set(id,card);$('#namer-execution').prepend(card);
+  }
+  return jobCards.get(id);
 }
 
 
@@ -2169,7 +2185,7 @@ globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('cha
 setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
 function enqueueFromHome(item, preview = false) {
-  if (preview && (activeBatchId || batchPreviewBuilding)) { toast('请等当前批次结束，再生成预览',true); return; }
+  if (preview && batchPreviewBuilding) { toast('请等待正在生成的预览',true); return; }
   const items=Array.isArray(item)?item:[item];
   if (!items.length || !addNamerItems(items)) return;
   switchView('namer');
@@ -2200,7 +2216,7 @@ $('#tmdb-history').addEventListener('toggle', () => {
 switchView(initial);
 if (initial && initial !== 'home') home?.refresh();
 updateNamerQueue();
-if (activeBatchId) pollNamerBatchJob(activeBatchId);
+for (const id of activeBatches.keys()) pollNamerBatchJob(id);
 checkHealth();
 setInterval(checkHealth,60000);
 $('#namer-utilities').addEventListener('toggle', () => {

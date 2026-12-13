@@ -2294,9 +2294,7 @@ class App:
         if not plan.operations:
             return {"status": "compliant", "message": "已经符合命名规则，无需修改"}
         job_id = secrets.token_hex(8)
-        with self._jobs_lock:
-            self._claim_rename_plans([plan_id])
-            self._jobs[job_id] = {
+        return self._enqueue_rename_job(job_id, [plan_id], [plan.root], self._run_apply, (job_id,plan_id,plan), {
                 "id": job_id,
                 "type": "namer_apply",
                 "path": plan.root,
@@ -2305,13 +2303,44 @@ class App:
                 "current_operation": None,
                 "status": "running",
                 "started_at": utc_now(),
-            }
-        threading.Thread(target=self._run_apply, args=(job_id, plan_id, plan), daemon=True).start()
-        return {"status": "running", "job_id": job_id}
+            })
 
-    def _claim_rename_plans(self, plan_ids: list[str]) -> None:
+    def _enqueue_rename_job(self, job_id, plan_ids, roots, run, args, fields):
+        with self._jobs_lock:
+            pending = [job for job in self._jobs.values() if job.get("type") in {"namer_apply","namer_batch_apply"}
+                       and job.get("status") in {"queued","running"}]
+            if len(pending) >= 10:
+                raise ValueError("排队批次已满，请等前面的任务结束")
+            reserved = [path.casefold().rstrip("/") for job in pending for path in job.get("roots", [])]
+            for root in roots:
+                key = root.casefold().rstrip("/")
+                if any(key == path or key.startswith(path+"/") or path.startswith(key+"/") for path in reserved):
+                    raise ValueError("该目录或其上下级已在改名队列中")
+            self._claim_rename_plans(plan_ids, allow_queue=True)
+            prior = getattr(self, "_rename_tail", None)
+            done = self._rename_tail = threading.Event()
+            status = "queued" if pending else "running"
+            self._jobs[job_id] = {**fields,"status":status,"roots":roots,"queued_at":utc_now()}
+
+        def worker():
+            if prior is not None:
+                prior.wait()
+            try:
+                with self._jobs_lock:
+                    self._jobs[job_id].update(status="running",started_at=utc_now())
+                run(*args)
+            except Exception as exc:
+                with self._jobs_lock:
+                    self._jobs[job_id].update(status="failed",output=str(exc),finished_at=utc_now())
+            finally:
+                done.set()
+
+        threading.Thread(target=worker,daemon=True).start()
+        return {"status":status,"job_id":job_id}
+
+    def _claim_rename_plans(self, plan_ids: list[str], *, allow_queue=False) -> None:
         """Called under the jobs lock; never let separate submissions bypass the batch scheduler."""
-        if any(job.get("type") in {"namer_apply", "namer_batch_apply"} and job.get("status") == "running"
+        if not allow_queue and any(job.get("type") in {"namer_apply", "namer_batch_apply"} and job.get("status") == "running"
                for job in self._jobs.values()):
             raise ValueError("已有 Namer 改名任务正在执行")
         claims = []
@@ -2352,16 +2381,13 @@ class App:
             raise ValueError(f"请输入“{expected}”确认")
         job_id = secrets.token_hex(8)
         operation_count = sum(len(plan.operations) for _, plan in plans)
-        with self._jobs_lock:
-            self._claim_rename_plans([plan_id for plan_id, _ in plans])
-            self._jobs[job_id] = {
+        return self._enqueue_rename_job(job_id,[plan_id for plan_id, _ in plans],
+                [plan.root for _,plan in plans],self._run_batch_apply,(job_id,plans), {
                 "id": job_id, "type": "namer_batch_apply", "status": "running",
                 "started_at": utc_now(), "total": len(plans), "completed": 0,
                 "failed": 0, "operations": operation_count, "current": plans[0][1].root,
                 "completed_operations": 0, "current_operation": None, "active_paths": [],
-            }
-        threading.Thread(target=self._run_batch_apply, args=(job_id, plans), daemon=True).start()
-        return {"status": "running", "job_id": job_id}
+            })
 
     def _run_batch_apply(self, job_id: str, plans: list[tuple[str, RenamePlan]]) -> None:
         completed = failed = 0
@@ -2785,7 +2811,7 @@ def handler_factory(app: App):
                     marker = Path(__file__).resolve().parents[2] / '.deployed-commit'
                     revision = marker.read_text().strip() if marker.is_file() else None
                     with app._jobs_lock:
-                        active = sum(job.get('status') == 'running' for job in app._jobs.values())
+                        active = sum(job.get('status') in {'running','queued'} for job in app._jobs.values())
                     self.json_response(HTTPStatus.OK, {"status": "ok", "service": "AveCove Namer",
                         "version": __version__, "revision": revision, "activeJobs": active})
                     return

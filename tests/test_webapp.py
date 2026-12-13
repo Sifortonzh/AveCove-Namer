@@ -192,6 +192,33 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(job['failedPaths'],['/Baidu/00剧/Test2'])
         self.assertEqual(job['active_paths'],[])
 
+    def test_confirmed_rename_batches_run_fifo(self):
+        import threading
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as root:
+            app=App.__new__(App)
+            app.settings=SimpleNamespace(work_root=Path(root))
+            app._jobs,app._jobs_lock={},threading.Lock()
+            gate,finished=threading.Event(),threading.Event()
+            starts=[]
+            def run(job):
+                starts.append(job)
+                if job=='first': gate.wait(timeout=3)
+                with app._jobs_lock: app._jobs[job]['status']='completed'
+                if job=='second': finished.set()
+            for ident in ['a','b','c']: (Path(root)/ident).mkdir()
+            fields={'type':'namer_batch_apply'}
+            try:
+                self.assertEqual(app._enqueue_rename_job('first',['a'],['/115/A'],run,('first',),fields)['status'],'running')
+                self.assertEqual(app._enqueue_rename_job('second',['b'],['/Baidu/B'],run,('second',),fields)['status'],'queued')
+                with self.assertRaisesRegex(ValueError,'已在改名队列'):
+                    app._enqueue_rename_job('third',['c'],['/Baidu/B/Season 1'],run,('third',),fields)
+                self.assertFalse(finished.is_set())
+            finally:
+                gate.set()
+            self.assertTrue(finished.wait(timeout=3))
+            self.assertEqual(starts,['first','second'])
+
     def test_batch_claim_conflict_does_not_strand_other_plans(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as root:
