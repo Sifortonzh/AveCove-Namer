@@ -1,8 +1,8 @@
 # Changelog / 更新记录
 
-## 1.1.0–1.1.16 — 2026-12-13
+## 1.1.0–1.1.17 — 2026-12-13
 
-- Go directly from an Arrival Radar item to its rename preview without executing or previewing unrelated queued items. Play trailers for TV and film search results and simplify search-card controls.
+- Select multiple Arrival Radar entries and preview them together without executing or including unrelated queued items. Show the TMDb season total per series in rename completion summaries. Play trailers directly from TV and film search results.
 
 - Add an arrival radar that verifies explicit completion notices using one fresh work-directory listing, separately from the scheduled LitePan feed.
 - Compare indexed versions by film or series ID using folder labels and bounded cached filename samples.

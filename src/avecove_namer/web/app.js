@@ -2002,9 +2002,10 @@ function updateNamerQueue() {
 
 function addNamerItems(items) {
   const paths = new Set([...namerQueue.keys(), ...items.map(item => item.path)]);
-  if (paths.size > 30) { toast('每批最多 30 个目录，请分批勾选；当前选择已保留', true); updateNamerQueue(); return; }
+  if (paths.size > 30) { toast('每批最多 30 个目录，请分批勾选；当前选择已保留', true); updateNamerQueue(); return false; }
   items.forEach(item => namerQueue.set(item.path, item));
   updateNamerQueue();
+  return true;
 }
 
 $('#namer-plan-queue').addEventListener('click', planNamerQueue);
@@ -2169,17 +2170,17 @@ setInterval(applyScene, 300000);
 const initial = location.hash.slice(1);
 function enqueueFromHome(item, preview = false) {
   if (preview && (activeBatchId || batchPreviewBuilding)) { toast('请等当前批次结束，再生成预览',true); return; }
-  addNamerItems([item]);
-  if (!namerQueue.has(item.path)) return;
+  const items=Array.isArray(item)?item:[item];
+  if (!items.length || !addNamerItems(items)) return;
   switchView('namer');
   globalThis.scrollTo?.(0, 0);
   if (preview) {
     $('#namer-result').scrollIntoView?.({block:'start'});
-    return planNamerQueue([item.path]);
+    return planNamerQueue([...new Set(items.map(row=>row.path))]);
   }
   toast('已加入改名队列');
 }
-globalThis.NamerStudio?.initRadar({api,queue:item=>enqueueFromHome(item,true),label:providerLabel,notice:toast});
+globalThis.NamerStudio?.initRadar({api,queue:items=>enqueueFromHome(items,true),label:providerLabel,notice:toast});
 globalThis.NamerStudio?.initRecap(() => savedSeries.values());
 home = globalThis.createNamerHome?.({
   api,

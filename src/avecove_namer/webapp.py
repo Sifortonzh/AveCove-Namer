@@ -167,6 +167,11 @@ def namer_completion_time(value: str) -> str:
     return datetime.fromisoformat(value).astimezone(ZoneInfo("Asia/Shanghai")).strftime('%Y-%m-%d %H:%M:%S（北京时间）')
 
 
+def namer_season_label(plan: RenamePlan) -> str:
+    count = plan.policy.get("tmdb_season_count")
+    return f"TMDb 共 {count} 季" if type(count) is int and count > 0 else ""
+
+
 def namer_operation_summary(rows: list[dict[str, str]]) -> str:
     labels = {
         'rename_video': '重命名视频', 'rename_subtitle': '重命名字幕', 'rename_directory': '重命名目录',
@@ -2259,6 +2264,8 @@ class App:
             kind,
             root_title_override=parent_title,
         )
+        if kind == "tv" and type(resolved.get("season_count")) is int and resolved["season_count"] > 0:
+            plan.policy["tmdb_season_count"] = resolved["season_count"]
         for operation in plan.operations:
             if operation.kind == "rename_directory" and backend.exists(operation.target):
                 plan.conflicts.append(f"Target exists: {operation.target}")
@@ -2405,7 +2412,7 @@ class App:
                     except (BackendError, OSError):
                         pass
                 success = True
-                summary = f"[{index}/{len(plans)}] {final_path} · {namer_operation_summary(rows)}"
+                summary = " · ".join(filter(None, (f"[{index}/{len(plans)}] {final_path}", namer_season_label(plan), namer_operation_summary(rows))))
             except Exception as exc:
                 self._update_rename_index(plan, applied, partial=True)
                 success = False
@@ -2477,6 +2484,7 @@ class App:
                 self._notify_drivemby([str(PurePosixPath(final_path).parent) if final_path != plan.root else final_path])
             refresh_job = None
             finished_at = utc_now()
+            seasons = namer_season_label(plan)
             update = {
                 "status": "completed",
                 "operations": len(completed),
@@ -2485,7 +2493,7 @@ class App:
                 "path": final_path,
                 "journal": str(journal),
                 "refresh_job": refresh_job,
-                "output": f"项目：{final_path}\n操作：{namer_operation_summary(completed)}\n完成时间：{namer_completion_time(finished_at)}",
+                "output": "\n".join(filter(None, (f"项目：{final_path}", seasons, f"操作：{namer_operation_summary(completed)}", f"完成时间：{namer_completion_time(finished_at)}"))),
                 "finished_at": finished_at,
             }
         except Exception as exc:

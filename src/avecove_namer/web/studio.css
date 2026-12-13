@@ -6,6 +6,10 @@
 .arrival-radar .intake-row { min-width:0; }
 .arrival-actions { display:flex; gap:6px; flex-wrap:wrap; }
 .arrival-actions > button { min-height:36px; }
+.arrival-selection { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; }
+.arrival-selection > span { color:var(--muted); font-size:13px; }
+.arrival-check { display:inline-flex; align-items:center; gap:6px; min-height:40px; cursor:pointer; }
+.arrival-check input { width:18px; height:18px; accent-color:var(--accent); }
 .version-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:8px; }
 .version-card { min-width:0; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:10px; }
 .version-card h4,.version-card p { overflow-wrap:anywhere; margin:0 0 6px; }

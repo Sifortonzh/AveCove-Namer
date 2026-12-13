@@ -116,7 +116,7 @@ class WebAppTests(unittest.TestCase):
             app._remember_namer_completion = Mock()
             app.start_refresh_queue = Mock(side_effect=AssertionError("Emby must not be contacted"))
             operation = SimpleNamespace(kind="rename_file", source="/115/old", target="/115/new")
-            plan = SimpleNamespace(root="/115/00剧/01美/Test", operations=[operation], policy={})
+            plan = SimpleNamespace(root="/115/00剧/01美/Test", operations=[operation], policy={"tmdb_season_count":3})
             def run_mock(*args, on_progress, **kwargs):
                 on_progress(1, operation)
                 return [{'kind':'rename_file', 'source':operation.source, 'target':operation.target}]
@@ -131,6 +131,7 @@ class WebAppTests(unittest.TestCase):
                 self.assertIn('重命名文件 1 项', app._jobs[key]["output"])
                 self.assertIn('完成时间：', app._jobs[key]["output"])
                 self.assertIn('北京时间', app._jobs[key]["output"])
+                self.assertIn('TMDb 共 3 季', app._jobs[key]["output"])
                 self.assertNotIn('Emby', app._jobs[key]["output"])
             self.assertIn('已完成 1/1 项', app._jobs["batch"]["output"])
             app._jobs["partial"] = {"completed_operations": 0}

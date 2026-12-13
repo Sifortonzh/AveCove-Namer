@@ -345,6 +345,7 @@ class TMDBClient:
             "original_language": original_language,
             "english_title": english_title,
             "chinese_title": chinese_title,
+            **({"season_count": series_summary(english_details)["season_count"]} if kind == "tv" else {}),
             "original_title": original_title,
         }
 

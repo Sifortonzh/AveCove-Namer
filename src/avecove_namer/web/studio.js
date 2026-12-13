@@ -126,11 +126,23 @@
   function initRadar({api, queue, label, notice}) {
     const radar=byId('arrival-radar'), host=byId('arrival-items');
     const more=byId('arrival-more');
+    const preview=byId('arrival-preview'), count=byId('arrival-selected');
+    const selected=new Set();
+    let eligible=new Map();
+    const paintSelection=()=>{
+      count.textContent='已选 '+selected.size+' 项';
+      preview.disabled=!selected.size;
+    };
+    preview.onclick=()=>queue([...selected].map(path=>eligible.get(path)).filter(Boolean));
     let signature='',busy=false,expanded=false,latest=null;
     const status = {pending:'已通知 · 等待查目录',verified:'已读到作品目录',empty:'目录暂未见视频或子目录',
       unavailable:'目录暂不可读',out_of_scope:'不在已配置的分类内'};
     const render=(direct, bridge)=>{
       const all=[...direct.items.map(row=>({...row,direct:true})),...bridge.items];
+      const canPreview=row=>!!row.path&&!row.completedAt&&(!row.direct||row.verification==='verified');
+      eligible=new Map(all.filter(canPreview).map(row=>[row.path,row]));
+      for (const path of selected) if (!eligible.has(path)) selected.delete(path);
+      paintSelection();
       const items=all.slice(0,expanded?12:3);
       more.hidden=all.length<=3;
       more.textContent=expanded?'收起':'查看更多';
@@ -148,8 +160,18 @@
           badge.dataset.tone='good';
           badge.title='完成时间：'+dateFormat.format(new Date(row.completedAt*1000));
           actions.append(badge);
-        } else if(!row.direct||row.verification==='verified'){
-          actions.append(namedButton('一键预览改名',()=>queue(row)));
+        } else if(canPreview(row)){
+          const label=el('label',null,'arrival-check');
+          const input=el('input');input.type='checkbox';input.checked=selected.has(row.path);
+          input.setAttribute('aria-label','选择 '+row.name);
+          input.onchange=()=>{
+            if(input.checked&&selected.size>=30&&!selected.has(row.path)){input.checked=false;notice('每批最多 30 项',true);return;}
+            if(input.checked)selected.add(row.path);else selected.delete(row.path);
+            for(const check of host.querySelectorAll('input[type="checkbox"]')) if(check.dataset.path===row.path)check.checked=input.checked;
+            paintSelection();
+          };
+          input.dataset.path=row.path;
+          label.append(input,el('span','选择'));actions.append(label);
         } else if([undefined,'unavailable','empty'].includes(row.verification)){
           actions.append(namedButton('重试核验',async()=>{try{
             await api('/api/namer/arrivals/retry',{id:row.id,signature:row.signature});await load();
